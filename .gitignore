@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+._*
+
+# Временные файлы
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+*.log

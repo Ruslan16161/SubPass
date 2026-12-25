@@ -1,0 +1,1728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Запрещает странице отправлять данные по сети: всё остаётся в браузере -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
+<meta name="theme-color" content="#f5f5f7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SubPass">
+<title>SubPass</title>
+<script>
+  // Системная тема до первой отрисовки; выбранную в настройках применяет основной скрипт.
+  // localStorage здесь не читать: на file:// Chromium при раннем чтении подставляет временное пустое хранилище
+  document.documentElement.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches);
+</script>
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+  if (window.tailwind) tailwind.config = {
+    darkMode: 'class',
+    theme: { extend: {
+      backdropBlur: { xl: '20px' }, // в Tailwind по умолчанию 24px
+      fontFamily: { sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"Segoe UI"', 'Roboto', 'sans-serif'] },
+      colors: { page: 'var(--page)', card: 'var(--card)', field: 'var(--field)', line: 'var(--line)', ink: 'var(--ink)', muted: 'var(--muted)', accent: 'var(--accent)' },
+      boxShadow: { glass: 'var(--shadow)' },
+    } },
+  };
+</script>
+<script crossorigin="anonymous" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin="anonymous" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script crossorigin="anonymous" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script crossorigin="anonymous" integrity="sha384-toVdrLSMaw7Y55MowcKqkmFL/Ek6Sky62NOk0b5sDDZBu2wcoPyyQUt9unDVjXhL" src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<style>
+  /* Пружины: затухающие колебания, посчитанные в точках. bounce — нажатия, soft — появление и перемещение */
+  :root { --bounce: cubic-bezier(.34,1.56,.64,1); --soft: cubic-bezier(.22,1.12,.36,1); }
+  @supports (transition-timing-function: linear(0, 1)) {
+    :root {
+      --bounce: linear(0, 0.103, 0.341, 0.62, 0.872, 1.059, 1.167, 1.205, 1.19, 1.144, 1.086, 1.033, 0.993, 0.968, 0.958, 0.96, 0.969, 0.98, 0.992, 1, 1.006, 1.008, 1.008, 1.007, 1.004, 1.002, 1, 0.999, 1);
+      --soft: linear(0, 0.035, 0.119, 0.231, 0.352, 0.472, 0.583, 0.681, 0.765, 0.834, 0.889, 0.932, 0.963, 0.986, 1.002, 1.011, 1.017, 1.02, 1.02, 1.019, 1.017, 1.015, 1.012, 1.01, 1.008, 1.006, 1.004, 1.003, 1);
+    }
+  }
+  /* accent — текст и иконки, заливка кнопок — #0071e3 (белый на нём читается в обеих темах) */
+  :root {
+    color-scheme: light;
+    --page: #f5f5f7; --card: #ffffff; --field: rgba(118,118,128,.13); --line: rgba(60,60,67,.14);
+    --ink: #1d1d1f; --muted: #626268; --accent: #0066cc; --option: #ffffff;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.04), 0 18px 44px -12px rgba(0,0,0,.1);
+    --metal: linear-gradient(180deg, #1d1d1f 35%, #55555c);
+    --tint: .3; --glow: .34;
+  }
+  .dark {
+    color-scheme: dark;
+    --page: #000000; --card: rgba(118,118,128,.26); --field: rgba(118,118,128,.26); --line: rgba(235,235,245,.14);
+    --ink: #f5f5f7; --muted: #a1a1a8; --accent: #4da3ff; --option: #2c2c2e;
+    --shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 24px 60px -24px #000;
+    --metal: linear-gradient(180deg, #ffffff 30%, #c9c9cf 62%, #96969e);
+    --tint: .5; --glow: .62;
+  }
+  option { background: var(--option); color: var(--ink); }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  /* Цвета карты. Зарегистрированы, чтобы градиент плавно перетекал при смене кошелька */
+  @property --g1 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+  @property --g2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+  /* Сцена: свечение за картой. Слои лежат стопкой и меняются прозрачностью, без перерисовки градиента */
+  .scene { position: absolute; inset: 0 0 auto; height: 860px; z-index: -1; pointer-events: none; overflow: hidden; }
+  .scene > i { position: absolute; inset: 0; opacity: 0; transition: opacity 900ms ease; background:
+    radial-gradient(min(46vw, 420px) 300px at calc(50% + min(18vw, 150px)) 190px, var(--g1), transparent),
+    radial-gradient(min(60vw, 520px) 340px at calc(50% - min(20vw, 190px)) 330px, var(--g2), transparent); }
+  .scene > i.on { opacity: var(--glow); }
+
+  /* Крупные цифры с металлическим градиентом. Размер подстраивается под длину числа и ширину карточки */
+  .metal { background: var(--metal); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .06em; }
+  .cq { container-type: inline-size; }
+
+  html:has(dialog[open]) { overflow: hidden; }
+  /* Моноширинные цифры везде: у кнопок и полей браузер сбрасывает это свойство, поэтому они перечислены явно */
+  body, button, input, select { font-variant-numeric: tabular-nums; }
+
+  /* Отклик на нажатие: быстро вниз, пружиной обратно */
+  .press { transition: transform 320ms var(--bounce), background-color .2s, color .2s; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  .press:active { transition-duration: 110ms, .2s, .2s; transition-timing-function: ease-out; }
+  .press-card:has(> .card-hit:active) { transform: scale(.96); transition-duration: 110ms; transition-timing-function: ease-out; }
+  .slide { transition: transform 420ms var(--soft); }
+
+  .tab-in { animation: tab-in 420ms var(--soft) backwards; }
+  @keyframes tab-in { from { opacity: 0; transform: translateY(12px); } }
+  .title-in { animation: title-in 320ms var(--soft) backwards; }
+  @keyframes title-in { from { opacity: 0; transform: translateY(8px); } }
+  .toast-in { animation: toast-in 420ms var(--soft) backwards; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(24px) scale(.94); } }
+
+  .reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 380ms var(--soft), opacity .2s; }
+  .reveal.open { grid-template-rows: 1fr; opacity: 1; }
+  .reveal > div { overflow: hidden; min-height: 0; transform: translateY(12px); transition: transform 380ms var(--soft); }
+  .reveal.open > div { transform: none; }
+
+  input, select { font-size: 16px; }
+  /* Длинные слова (немецкий) переносятся, а не распирают вёрстку */
+  body { overflow-wrap: break-word; }
+  @media (min-width: 480px) { .stack > li { scroll-margin-top: calc(80px + env(safe-area-inset-top)); } }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* Карта: в светлой теме белое матовое стекло с пастельным отливом, в тёмной — тёмный титан */
+  .pass { position: relative; isolation: isolate; overflow: hidden; color: var(--ink); border-radius: 26px; background: rgba(255,255,255,.85);
+    -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); transition: --g1 700ms ease, --g2 700ms ease;
+    box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 20px -6px rgba(0,0,0,.08), 0 32px 64px -20px rgba(0,0,0,.2); }
+  .dark .pass { background: linear-gradient(150deg, #2e2e31, #131315 55%, #0b0b0c); box-shadow: 0 2px 4px rgba(0,0,0,.5), 0 36px 70px -20px #000; }
+  .pass::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--tint);
+    background: radial-gradient(85% 100% at 100% 0, var(--g1), transparent), radial-gradient(80% 90% at 0 100%, var(--g2), transparent); }
+  .pass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(0,0,0,.05); }
+  .dark .pass::after { box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.1); }
+
+  /* 3D-наклон: --x и --y (от -1 до 1) каждый кадр пишет useTilt */
+  .stage { perspective: 1100px; touch-action: pan-y; }
+  .tilt { --x: 0; --y: 0; transform: rotateX(calc(var(--y) * -9deg)) rotateY(calc(var(--x) * 12deg)); will-change: transform; }
+  /* Приподнимание под курсором: сдвигается слой внутри кнопки, зона наведения остаётся на месте */
+  .lift { transition: transform 320ms var(--bounce); }
+  .float { transform: translate(calc(var(--x) * 7px), calc(var(--y) * 5px)); }
+  .glare { position: absolute; inset: -70%; z-index: -1; pointer-events: none; opacity: .75; transform: translate(calc(var(--x) * 32%), calc(var(--y) * 32%));
+    background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,.35) 30%, transparent 62%); }
+  .dark .glare { opacity: .24; }
+
+  /* Стопка кошельков: нижняя карта перекрывает верхнюю, снаружи остаётся её шапка */
+  .stack > li { position: relative; scroll-margin-top: calc(128px + env(safe-area-inset-top)); transition: margin-top 420ms var(--soft); }
+  .wcard { position: relative; isolation: isolate; overflow: hidden; color: #fff; border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 -6px 18px -8px rgba(0,0,0,.35), 0 14px 28px -16px rgba(0,0,0,.4); }
+  .wcard .glare, .dark .wcard .glare { opacity: .12; }
+
+  /* Ползунок: зона нажатия 44px, дорожка 8px */
+  .range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+  .range::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #0071e3 var(--p), var(--field) var(--p)); }
+  .range::-moz-range-track { height: 8px; border-radius: 4px; background: var(--field); }
+  .range::-moz-range-progress { height: 8px; border-radius: 4px; background: #0071e3; }
+  .range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.12), 0 3px 10px rgba(0,0,0,.28); transition: transform 320ms var(--bounce); }
+  .range::-moz-range-thumb { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.12), 0 3px 10px rgba(0,0,0,.28); }
+  .range:active::-webkit-slider-thumb { transform: scale(1.15); }
+  .range:focus-visible { border-radius: 12px; }
+
+  .bar { transform-origin: left; transition: transform 700ms var(--soft); }
+
+  /* --lip уводит низ шторки за край экрана, чтобы при отскоке не было щели */
+  dialog.sheet { --lip: 24px; margin: auto auto calc(var(--lip) * -1); padding: 0; width: 100%; max-width: 480px; max-height: calc(92vh + var(--lip)); max-height: calc(92dvh + var(--lip)); overflow-y: auto; overscroll-behavior: contain; color: var(--ink); border-radius: 26px 26px 0 0; }
+  dialog.sheet[open] { animation: sheet-in 460ms var(--soft); }
+  dialog.sheet.closing { animation: sheet-out 220ms cubic-bezier(.4,0,1,1) forwards; }
+  dialog.sheet::backdrop { background: rgba(0,0,0,.3); animation: fade-in .25s ease-out; }
+  dialog.sheet.closing::backdrop { animation: fade-in .22s ease-in reverse forwards; }
+  dialog.sheet.keep-dim::backdrop { animation: none; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
+  @keyframes fade-in { from { opacity: 0; } }
+  @media (min-width: 640px) {
+    dialog.sheet { --lip: 0px; margin: auto; border-radius: 26px; }
+    @keyframes sheet-in { from { opacity: 0; transform: translateY(28px) scale(.92); } }
+    @keyframes sheet-out { to { opacity: 0; transform: translateY(16px) scale(.95); } }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:40px 20px;text-align:center">…</p></div>
+<noscript>Enable JavaScript to use this app.</noscript>
+
+<script>
+(function () {
+'use strict';
+
+/* ───────── Языки ───────── */
+
+const LANGS = {
+  en: { locale: 'en-US', name: 'English' }, ru: { locale: 'ru-RU', name: 'Русский' }, es: { locale: 'es-ES', name: 'Español' },
+  zh: { locale: 'zh-CN', name: '中文' }, de: { locale: 'de-DE', name: 'Deutsch' },
+};
+const detectLang = () => {
+  const code = String(navigator.language || '').toLowerCase().split('-')[0];
+  return Object.hasOwn(LANGS, code) ? code : 'en';
+};
+// Число и слово в нужной форме (правила склонения — из Intl)
+const count = (n, forms) => `${n.toLocaleString(LOCALE)} ${forms[new Intl.PluralRules(LOCALE).select(n)] || forms.other}`;
+
+const I18N = {
+  en: {
+    appTitle: 'SubPass', appShort: 'SubPass', libsFail: 'Couldn’t load the libraries. Check your connection and reload the page. Your data is safe.',
+    tabs: { wallets: 'Wallets', subs: 'Subscriptions', analytics: 'Analytics' },
+    cycles: { month: 'Monthly', year: 'Yearly', trial: 'Trial' },
+    walletTypes: { apple: 'Apple ID', google: 'Google Play', card: 'Bank card', paypal: 'PayPal', cash: 'Cash', other: 'Other' },
+    colors: { graphite: 'Titanium', blue: 'Blue', indigo: 'Indigo', green: 'Emerald', orange: 'Orange', red: 'Red' },
+    themes: { auto: 'Auto', light: 'Light', dark: 'Dark' }, language: 'Language', untitled: 'Untitled', yandex: 'Yandex Plus',
+    days: (n) => count(n, { one: 'day', other: 'days' }), charges: (n) => count(n, { one: 'charge', other: 'charges' }),
+    subsCount: (n) => count(n, { one: 'subscription', other: 'subscriptions' }),
+    today: 'today', tomorrow: 'tomorrow', inDays: (d) => `in ${d}`, overdue: (d) => `${d} overdue`, q: (s) => `“${s}”`,
+    close: 'Close', balance: 'Balance', walletAria: (name, sum) => `${name}, balance ${sum}`,
+    whatIf: 'What if you add…', topUpSum: 'Top-up amount', coversWithTopUp: 'With this top-up it lasts', recordTopUp: 'Record top-up', recordTopUpSum: (s) => `Record ${s} top-up`,
+    showAllCards: 'Show all cards', topUp: 'Top up', noSubsOnWallet: 'No subscriptions on this wallet', linkSubHint: 'Link a subscription to see a forecast here.', addSub: 'Add subscription',
+    lastsFor: 'Your money lasts', fiveYears: '5+ years', atLeastFive: 'at least 5 years', months: (v) => `~\u00a0${v}\u00a0mo`, until: (d) => `until ${d}`,
+    enough: 'The balance covers the whole forecast period.',
+    lateShort: (sum, name) => ['Already ', sum, ` short for “${name}”.`], willShort: (date, sum, name) => [`On ${date} you’ll be `, sum, ` short for “${name}”.`],
+    remindTopUp: 'Remind me to top up', spend30: 'Charges in 30 days', short30: 'Short for 30 days',
+    subsOnWallet: 'Subscriptions on this wallet', trialUntil: (d) => `Trial until ${d}`, upcoming: 'Upcoming charges',
+    wontHave: (s) => `short ${s}`, willRemain: (s) => `${s} left`, showMore: 'Show more',
+    firstWallet: 'Add your first wallet', firstWalletText: (s) => `For example, an Apple ID with a ${s} balance. The app works out how many charges it covers.`,
+    addWallet: 'Add wallet', loadDemo: 'Load demo data',
+    errPositive: 'Enter an amount greater than zero', topUpLabel: (c) => `Top-up, ${c}`, need30: (sum) => ['You’re ', sum, ' short for the next 30 days.'],
+    noLinked: 'No subscriptions are linked to this wallet.', editWallet: 'Edit wallet', topUpEdit: 'Top up & edit',
+    errName: 'Enter a name', errBalance: (a, b) => `Enter an amount, e.g. ${a} or ${b}`, wallet: 'Wallet', newWallet: 'New wallet', type: 'Type', name: 'Name',
+    currentBalance: 'Current balance', currency: 'Currency', cardColor: 'Card color', save: 'Save', deleteWallet: 'Delete wallet',
+    thenMonthly: 'then monthly', thenYearly: 'then yearly', perMonthLabel: 'per month', perYearLabel: 'per year', noWallet: 'No wallet', paid: 'Charged', skip: 'Skip',
+    noSubs: 'No subscriptions yet', noSubsText: 'Add a subscription, its price and the next charge date.', soon: 'Next 3 days', later: 'Later',
+    calendarTitle: 'Calendar reminders', calendarText: 'Add every charge to Apple or Google Calendar, and your phone will notify you at 9:00 the day before.', addToCalendar: 'Add to calendar',
+    subscription: 'Subscription', newSub: 'New subscription', popular: 'Popular services', amountAfterTrial: 'Price after trial', amount: 'Price', cycle: 'Billing cycle',
+    afterTrial: 'After the trial, charge', everyMonth: 'Every month', everyYear: 'Every year', trialEnd: 'Trial ends (first charge)', nextDate: 'Next charge date',
+    dateLetters: { d: 'DD', m: 'MM', y: 'YYYY' }, quickDate: 'Quick date', in3: 'In 3 days', in7: 'In 7 days', in1m: 'In 1 month',
+    walletLater: 'You can add a wallet later and link it here.', deleteSub: 'Delete subscription',
+    errDay: 'Day must be 01–31', errMonth: 'Month must be 01–12', errBadDate: (f) => `No such date. Format: ${f}`, errNoDate: 'Enter a date', errPastDate: 'This date has passed. Enter the next charge',
+    nothingYet: 'Nothing to count yet', nothingYetText: 'Add subscriptions to see monthly, yearly and 30-day spending.', prepare30: 'Set aside for the next 30 days',
+    noCharges: 'No charges in this period.', chargesShort: (n, s) => `${n}. Counting your balances, you’re ${s} short.`, chargesOk: (n) => `${n}. Your wallets cover them.`,
+    monthly: 'Per month', yearly: 'Per year', monthlyNote: 'yearly total ÷ 12', yearlyNote: 'at current prices',
+    trialsNote: (n, s) => `When trials end (${n}), ${s} a month will be added.`, whereMoney: 'Where money is needed', willCharge: (s) => `${s} to be charged`,
+    needSum: (s) => `add ${s}`, covered: 'covered', spendBySub: 'Spending by subscription', perMonth: '/mo', rateLine: (e, u) => `Exchange rate: 1 € = ${e} ₽, 1 $ = ${u} ₽. Change`,
+    errNumber: 'Enter a number', settings: 'Settings', theme: 'Theme', baseCurrency: 'Analytics currency', eurInRub: '1 € in rubles', usdInRub: '1 $ in rubles',
+    ratesNote: 'Rates don’t update on their own. The defaults are rough, so enter current ones.', backup: 'Backup, JSON', exportBtn: 'Export', importBtn: 'Import',
+    badFile: 'This isn’t a backup file. Your data hasn’t changed.', dataNote: 'Data is stored only in this browser and is lost if you clear site data. Import replaces the current data.',
+    demo: 'Demo', demoWarn: 'Demo data will replace your wallets and subscriptions. Save a backup first if you need them.', replace: 'Replace', cancel: 'Cancel',
+    tiltBtn: 'Tilt cards with your phone', tiltOk: 'Done: the card follows the tilt until you close the page.', tiltDenied: 'The browser didn’t allow access to the motion sensor.', tiltNone: 'Motion sensor unavailable.',
+    undo: 'Undo', demoLoaded: 'Demo data loaded', walletDeleted: 'Wallet deleted', walletDeletedMoved: (w) => `Wallet deleted. Subscriptions moved to “${w}”`, lastWallet: 'You can’t delete your only wallet. Add another one first.', subDeleted: 'Subscription deleted', marked: (n) => `${n}: charge recorded`,
+    notEnough: (w, s) => `“${w}” is ${s} short. Top up the balance first.`, chargedFrom: (n, s, w) => `${n}: −${s} from “${w}”`, skipped: 'Charge skipped, balance unchanged', imported: 'Data restored from backup',
+    saveError: 'The browser won’t save the data. Private mode may be on, or storage is full. Save a backup in Settings.',
+    toLight: 'Switch to light theme', toDark: 'Switch to dark theme', themeTitle: (s) => `Theme: ${s}`, sections: 'Sections', soonCount: (n) => `Charging soon: ${n}`,
+    icsTitle: (n, s) => `${n}: ${s} will be charged`, icsWallet: (w) => `Wallet: ${w}`, icsTopUp: (w) => `Top up “${w}”`, icsNote: (s, n) => `${s} short for “${n}”`,
+  },
+  ru: {
+    appTitle: 'SubPass', appShort: 'SubPass', libsFail: 'Не удалось загрузить библиотеки. Проверьте интернет и обновите страницу. Ваши данные на месте.',
+    tabs: { wallets: 'Кошельки', subs: 'Подписки', analytics: 'Аналитика' },
+    cycles: { month: 'Месяц', year: 'Год', trial: 'Триал' },
+    walletTypes: { apple: 'Apple ID', google: 'Google Play', card: 'Банковская карта', paypal: 'PayPal', cash: 'Наличные', other: 'Другое' },
+    colors: { graphite: 'Титан', blue: 'Синий', indigo: 'Индиго', green: 'Изумруд', orange: 'Оранжевый', red: 'Красный' },
+    themes: { auto: 'Авто', light: 'Светлая', dark: 'Тёмная' }, language: 'Язык', untitled: 'Без названия', yandex: 'Яндекс Плюс',
+    days: (n) => count(n, { one: 'день', few: 'дня', many: 'дней', other: 'дня' }), charges: (n) => count(n, { one: 'списание', few: 'списания', many: 'списаний', other: 'списания' }),
+    subsCount: (n) => count(n, { one: 'подписка', few: 'подписки', many: 'подписок', other: 'подписки' }),
+    today: 'сегодня', tomorrow: 'завтра', inDays: (d) => `через ${d}`, overdue: (d) => `просрочено на ${d}`, q: (s) => `«${s}»`,
+    close: 'Закрыть', balance: 'Баланс', walletAria: (name, sum) => `${name}, баланс ${sum}`,
+    whatIf: 'Что если пополнить на…', topUpSum: 'Сумма пополнения', coversWithTopUp: 'С пополнением хватит на', recordTopUp: 'Записать пополнение', recordTopUpSum: (s) => `Записать пополнение ${s}`,
+    showAllCards: 'Показать все карты', topUp: 'Пополнить', noSubsOnWallet: 'Подписок на этом кошельке нет', linkSubHint: 'Привяжите подписку, и здесь появится прогноз.', addSub: 'Добавить подписку',
+    lastsFor: 'Денег хватит на', fiveYears: '5+ лет', atLeastFive: 'минимум 5 лет', months: (v) => `~\u00a0${v}\u00a0мес.`, until: (d) => `до ${d}`,
+    enough: 'Баланса достаточно на весь срок прогноза.',
+    lateShort: (sum, name) => ['Уже не хватает ', sum, ` на «${name}».`], willShort: (date, sum, name) => [`${date} не хватит `, sum, ` на «${name}».`],
+    remindTopUp: 'Напомнить о пополнении', spend30: 'Спишется за 30 дней', short30: 'Не хватает на 30 дней',
+    subsOnWallet: 'Подписки на кошельке', trialUntil: (d) => `Триал до ${d}`, upcoming: 'Ближайшие списания',
+    wontHave: (s) => `не хватит ${s}`, willRemain: (s) => `останется ${s}`, showMore: 'Показать дальше',
+    firstWallet: 'Добавьте первый кошелёк', firstWalletText: (s) => `Например, Apple ID с балансом ${s}. Приложение посчитает, на сколько списаний его хватит.`,
+    addWallet: 'Добавить кошелёк', loadDemo: 'Загрузить демо-данные',
+    errPositive: 'Введите сумму больше нуля', topUpLabel: (c) => `Пополнение, ${c}`, need30: (sum) => ['На ближайшие 30 дней не хватает ', sum, '.'],
+    noLinked: 'К кошельку не привязано ни одной подписки.', editWallet: 'Изменить кошелёк', topUpEdit: 'Пополнить и изменить',
+    errName: 'Введите название', errBalance: (a, b) => `Введите сумму, например ${a} или ${b}`, wallet: 'Кошелёк', newWallet: 'Новый кошелёк', type: 'Тип', name: 'Название',
+    currentBalance: 'Баланс сейчас', currency: 'Валюта', cardColor: 'Цвет карты', save: 'Сохранить', deleteWallet: 'Удалить кошелёк',
+    thenMonthly: 'потом в месяц', thenYearly: 'потом в год', perMonthLabel: 'в месяц', perYearLabel: 'в год', noWallet: 'Без кошелька', paid: 'Списано', skip: 'Пропустить',
+    noSubs: 'Подписок пока нет', noSubsText: 'Добавьте подписку, её цену и дату следующего списания.', soon: 'Ближайшие 3 дня', later: 'Позже',
+    calendarTitle: 'Напоминания в календаре', calendarText: 'Добавьте расписание всех списаний в Apple или Google Календарь — телефон сам пришлёт уведомление за день до оплаты в 9:00.', addToCalendar: 'Добавить в календарь',
+    subscription: 'Подписка', newSub: 'Новая подписка', popular: 'Популярные сервисы', amountAfterTrial: 'Сумма после триала', amount: 'Сумма', cycle: 'Цикл',
+    afterTrial: 'После триала списывать', everyMonth: 'Каждый месяц', everyYear: 'Каждый год', trialEnd: 'Окончание триала (первое списание)', nextDate: 'Дата следующего списания',
+    dateLetters: { d: 'ДД', m: 'ММ', y: 'ГГГГ' }, quickDate: 'Быстрый выбор даты', in3: 'Через 3 дня', in7: 'Через 7 дней', in1m: 'Через 1 мес.',
+    walletLater: 'Кошелёк можно добавить позже и привязать здесь.', deleteSub: 'Удалить подписку',
+    errDay: 'День — от 01 до 31', errMonth: 'Месяц — от 01 до 12', errBadDate: (f) => `Такой даты нет. Формат: ${f}`, errNoDate: 'Укажите дату', errPastDate: 'Эта дата прошла. Укажите следующее списание',
+    nothingYet: 'Считать пока нечего', nothingYetText: 'Добавьте подписки, и здесь появятся расходы за месяц, за год и на ближайшие 30 дней.', prepare30: 'Подготовить на ближайшие 30 дней',
+    noCharges: 'Списаний в этот период нет.', chargesShort: (n, s) => `${n}. С учётом балансов не хватает ${s}.`, chargesOk: (n) => `${n}. Денег на кошельках хватает.`,
+    monthly: 'В месяц', yearly: 'В год', monthlyNote: 'годовые разделены на 12', yearlyNote: 'при текущих ценах',
+    trialsNote: (n, s) => `После окончания триалов (${n}) добавится ${s} в месяц.`, whereMoney: 'Где нужны деньги', willCharge: (s) => `спишется ${s}`,
+    needSum: (s) => `нужно ${s}`, covered: 'хватает', spendBySub: 'Расходы по подпискам', perMonth: '/мес', rateLine: (e, u) => `Курс для пересчёта: 1 € = ${e} ₽, 1 $ = ${u} ₽. Изменить`,
+    errNumber: 'Введите число', settings: 'Настройки', theme: 'Тема', baseCurrency: 'Валюта аналитики', eurInRub: '1 € в рублях', usdInRub: '1 $ в рублях',
+    ratesNote: 'Курсы не обновляются сами. Начальные значения примерные, впишите актуальные.', backup: 'Резервная копия, JSON', exportBtn: 'Экспорт', importBtn: 'Импорт',
+    badFile: 'Это не файл резервной копии. Данные не изменены.', dataNote: 'Данные хранятся только в этом браузере и пропадут при очистке данных сайтов. Импорт заменит текущие данные.',
+    demo: 'Демо', demoWarn: 'Демо-данные заменят ваши кошельки и подписки. Сначала сохраните копию, если они нужны.', replace: 'Заменить', cancel: 'Отмена',
+    tiltBtn: 'Наклон карты вместе с телефоном', tiltOk: 'Готово: карта реагирует на наклон до закрытия страницы.', tiltDenied: 'Браузер не дал доступ к датчику наклона.', tiltNone: 'Датчик наклона недоступен.',
+    undo: 'Отменить', demoLoaded: 'Демо-данные загружены', walletDeleted: 'Кошелёк удалён', walletDeletedMoved: (w) => `Кошелёк удалён. Подписки перенесены на «${w}»`, lastWallet: 'Единственный кошелёк удалить нельзя. Сначала добавьте другой.', subDeleted: 'Подписка удалена', marked: (n) => `${n}: списание отмечено`,
+    notEnough: (w, s) => `На «${w}» не хватает ${s}. Сначала пополните баланс.`, chargedFrom: (n, s, w) => `${n}: −${s} с «${w}»`, skipped: 'Списание пропущено, баланс не изменён', imported: 'Данные загружены из копии',
+    saveError: 'Браузер не даёт сохранить данные. Возможно, включён приватный режим или закончилось место. Сохраните копию в настройках.',
+    toLight: 'Включить светлую тему', toDark: 'Включить тёмную тему', themeTitle: (s) => `Тема: ${s}`, sections: 'Разделы', soonCount: (n) => `Скоро спишутся: ${n}`,
+    icsTitle: (n, s) => `${n}: спишется ${s}`, icsWallet: (w) => `Кошелёк: ${w}`, icsTopUp: (w) => `Пополнить «${w}»`, icsNote: (s, n) => `Не хватит ${s} на «${n}»`,
+  },
+  es: {
+    appTitle: 'SubPass', appShort: 'SubPass', libsFail: 'No se pudieron cargar las bibliotecas. Comprueba la conexión y recarga la página. Tus datos están a salvo.',
+    tabs: { wallets: 'Monederos', subs: 'Suscripciones', analytics: 'Análisis' },
+    cycles: { month: 'Mensual', year: 'Anual', trial: 'Prueba' },
+    walletTypes: { apple: 'Apple ID', google: 'Google Play', card: 'Tarjeta bancaria', paypal: 'PayPal', cash: 'Efectivo', other: 'Otro' },
+    colors: { graphite: 'Titanio', blue: 'Azul', indigo: 'Índigo', green: 'Esmeralda', orange: 'Naranja', red: 'Rojo' },
+    themes: { auto: 'Auto', light: 'Claro', dark: 'Oscuro' }, language: 'Idioma', untitled: 'Sin nombre', yandex: 'Yandex Plus',
+    days: (n) => count(n, { one: 'día', other: 'días' }), charges: (n) => count(n, { one: 'cargo', other: 'cargos' }),
+    subsCount: (n) => count(n, { one: 'suscripción', other: 'suscripciones' }),
+    today: 'hoy', tomorrow: 'mañana', inDays: (d) => `en ${d}`, overdue: (d) => `${d} de retraso`, q: (s) => `«${s}»`,
+    close: 'Cerrar', balance: 'Saldo', walletAria: (name, sum) => `${name}, saldo ${sum}`,
+    whatIf: '¿Y si recargas…?', topUpSum: 'Importe de la recarga', coversWithTopUp: 'Con la recarga alcanza para', recordTopUp: 'Anotar recarga', recordTopUpSum: (s) => `Anotar recarga de ${s}`,
+    showAllCards: 'Ver todas las tarjetas', topUp: 'Recargar', noSubsOnWallet: 'Este monedero no tiene suscripciones', linkSubHint: 'Vincula una suscripción y aquí verás la previsión.', addSub: 'Añadir suscripción',
+    lastsFor: 'El dinero alcanza para', fiveYears: '5+ años', atLeastFive: 'al menos 5 años', months: (v) => `~\u00a0${v}\u00a0meses`, until: (d) => `hasta el ${d}`,
+    enough: 'El saldo cubre todo el periodo de previsión.',
+    lateShort: (sum, name) => ['Ya faltan ', sum, ` para «${name}».`], willShort: (date, sum, name) => [`El ${date} faltarán `, sum, ` para «${name}».`],
+    remindTopUp: 'Recordarme recargar', spend30: 'Cargos en 30 días', short30: 'Falta para 30 días',
+    subsOnWallet: 'Suscripciones del monedero', trialUntil: (d) => `Prueba hasta el ${d}`, upcoming: 'Próximos cargos',
+    wontHave: (s) => `faltan ${s}`, willRemain: (s) => `quedan ${s}`, showMore: 'Ver más',
+    firstWallet: 'Añade tu primer monedero', firstWalletText: (s) => `Por ejemplo, un Apple ID con ${s} de saldo. La app calcula para cuántos cargos alcanza.`,
+    addWallet: 'Añadir monedero', loadDemo: 'Cargar datos de ejemplo',
+    errPositive: 'Introduce un importe mayor que cero', topUpLabel: (c) => `Recarga, ${c}`, need30: (sum) => ['Para los próximos 30 días faltan ', sum, '.'],
+    noLinked: 'No hay suscripciones vinculadas a este monedero.', editWallet: 'Editar monedero', topUpEdit: 'Recargar y editar',
+    errName: 'Introduce un nombre', errBalance: (a, b) => `Introduce un importe, p. ej. ${a} o ${b}`, wallet: 'Monedero', newWallet: 'Nuevo monedero', type: 'Tipo', name: 'Nombre',
+    currentBalance: 'Saldo actual', currency: 'Moneda', cardColor: 'Color de la tarjeta', save: 'Guardar', deleteWallet: 'Eliminar monedero',
+    thenMonthly: 'luego al mes', thenYearly: 'luego al año', perMonthLabel: 'al mes', perYearLabel: 'al año', noWallet: 'Sin monedero', paid: 'Cobrado', skip: 'Omitir',
+    noSubs: 'Aún no hay suscripciones', noSubsText: 'Añade una suscripción, su precio y la fecha del próximo cargo.', soon: 'Próximos 3 días', later: 'Más adelante',
+    calendarTitle: 'Recordatorios en el calendario', calendarText: 'Añade todos los cargos al Calendario de Apple o Google y el teléfono te avisará a las 9:00 del día anterior.', addToCalendar: 'Añadir al calendario',
+    subscription: 'Suscripción', newSub: 'Nueva suscripción', popular: 'Servicios populares', amountAfterTrial: 'Precio tras la prueba', amount: 'Precio', cycle: 'Ciclo de cobro',
+    afterTrial: 'Tras la prueba, cobrar', everyMonth: 'Cada mes', everyYear: 'Cada año', trialEnd: 'Fin de la prueba (primer cargo)', nextDate: 'Fecha del próximo cargo',
+    dateLetters: { d: 'DD', m: 'MM', y: 'AAAA' }, quickDate: 'Fecha rápida', in3: 'En 3 días', in7: 'En 7 días', in1m: 'En 1 mes',
+    walletLater: 'Puedes añadir un monedero más tarde y vincularlo aquí.', deleteSub: 'Eliminar suscripción',
+    errDay: 'El día va de 01 a 31', errMonth: 'El mes va de 01 a 12', errBadDate: (f) => `Esa fecha no existe. Formato: ${f}`, errNoDate: 'Indica la fecha', errPastDate: 'Esa fecha ya pasó. Indica el próximo cargo',
+    nothingYet: 'Aún no hay nada que calcular', nothingYetText: 'Añade suscripciones para ver el gasto mensual, anual y de los próximos 30 días.', prepare30: 'Reserva para los próximos 30 días',
+    noCharges: 'No hay cargos en este periodo.', chargesShort: (n, s) => `${n}. Contando los saldos, faltan ${s}.`, chargesOk: (n) => `${n}. Los monederos tienen suficiente.`,
+    monthly: 'Al mes', yearly: 'Al año', monthlyNote: 'total anual ÷ 12', yearlyNote: 'a precios actuales',
+    trialsNote: (n, s) => `Cuando terminen las pruebas (${n}), se sumarán ${s} al mes.`, whereMoney: 'Dónde hace falta dinero', willCharge: (s) => `se cobrarán ${s}`,
+    needSum: (s) => `faltan ${s}`, covered: 'suficiente', spendBySub: 'Gasto por suscripción', perMonth: '/mes', rateLine: (e, u) => `Tipo de cambio: 1 € = ${e} ₽, 1 $ = ${u} ₽. Cambiar`,
+    errNumber: 'Introduce un número', settings: 'Ajustes', theme: 'Tema', baseCurrency: 'Moneda del análisis', eurInRub: '1 € en rublos', usdInRub: '1 $ en rublos',
+    ratesNote: 'Los tipos no se actualizan solos. Los iniciales son aproximados: introduce los actuales.', backup: 'Copia de seguridad, JSON', exportBtn: 'Exportar', importBtn: 'Importar',
+    badFile: 'No es un archivo de copia de seguridad. Tus datos no han cambiado.', dataNote: 'Los datos se guardan solo en este navegador y se pierden al borrar los datos del sitio. Al importar se reemplazan los actuales.',
+    demo: 'Ejemplo', demoWarn: 'Los datos de ejemplo reemplazarán tus monederos y suscripciones. Guarda antes una copia si los necesitas.', replace: 'Reemplazar', cancel: 'Cancelar',
+    tiltBtn: 'Inclinar la tarjeta con el teléfono', tiltOk: 'Listo: la tarjeta sigue la inclinación hasta que cierres la página.', tiltDenied: 'El navegador no permitió acceder al sensor de movimiento.', tiltNone: 'Sensor de movimiento no disponible.',
+    undo: 'Deshacer', demoLoaded: 'Datos de ejemplo cargados', walletDeleted: 'Monedero eliminado', walletDeletedMoved: (w) => `Monedero eliminado. Las suscripciones han pasado a «${w}»`, lastWallet: 'No puedes eliminar tu único monedero. Añade otro primero.', subDeleted: 'Suscripción eliminada', marked: (n) => `${n}: cargo anotado`,
+    notEnough: (w, s) => `En «${w}» faltan ${s}. Recarga primero el saldo.`, chargedFrom: (n, s, w) => `${n}: −${s} de «${w}»`, skipped: 'Cargo omitido, el saldo no cambia', imported: 'Datos restaurados desde la copia',
+    saveError: 'El navegador no permite guardar los datos. Puede que el modo privado esté activo o no quede espacio. Guarda una copia en Ajustes.',
+    toLight: 'Activar tema claro', toDark: 'Activar tema oscuro', themeTitle: (s) => `Tema: ${s}`, sections: 'Secciones', soonCount: (n) => `Se cobran pronto: ${n}`,
+    icsTitle: (n, s) => `${n}: se cobrarán ${s}`, icsWallet: (w) => `Monedero: ${w}`, icsTopUp: (w) => `Recargar «${w}»`, icsNote: (s, n) => `Faltarán ${s} para «${n}»`,
+  },
+  zh: {
+    appTitle: 'SubPass', appShort: 'SubPass', libsFail: '无法加载程序库。请检查网络后刷新页面。您的数据仍然保留。',
+    tabs: { wallets: '钱包', subs: '订阅', analytics: '分析' },
+    cycles: { month: '按月', year: '按年', trial: '试用' },
+    walletTypes: { apple: 'Apple ID', google: 'Google Play', card: '银行卡', paypal: 'PayPal', cash: '现金', other: '其他' },
+    colors: { graphite: '钛金', blue: '蓝色', indigo: '靛蓝', green: '翠绿', orange: '橙色', red: '红色' },
+    themes: { auto: '自动', light: '浅色', dark: '深色' }, language: '语言', untitled: '未命名', yandex: 'Yandex Plus',
+    days: (n) => count(n, { other: '天' }), charges: (n) => count(n, { other: '笔扣款' }), subsCount: (n) => count(n, { other: '个订阅' }),
+    today: '今天', tomorrow: '明天', inDays: (d) => `${d}后`, overdue: (d) => `已逾期 ${d}`, q: (s) => `“${s}”`,
+    close: '关闭', balance: '余额', walletAria: (name, sum) => `${name}，余额 ${sum}`,
+    whatIf: '如果充值…', topUpSum: '充值金额', coversWithTopUp: '充值后可用', recordTopUp: '记录充值', recordTopUpSum: (s) => `记录充值 ${s}`,
+    showAllCards: '显示全部卡片', topUp: '充值', noSubsOnWallet: '此钱包还没有订阅', linkSubHint: '关联订阅后，这里会显示预测。', addSub: '添加订阅',
+    lastsFor: '余额可用', fiveYears: '5 年以上', atLeastFive: '至少 5 年', months: (v) => `约 ${v} 个月`, until: (d) => `至 ${d}`,
+    enough: '余额足以覆盖整个预测期。',
+    lateShort: (sum, name) => [`“${name}”已经差 `, sum, '。'], willShort: (date, sum, name) => [`${date} 扣“${name}”时将差 `, sum, '。'],
+    remindTopUp: '提醒我充值', spend30: '30 天内扣款', short30: '30 天内缺口',
+    subsOnWallet: '此钱包的订阅', trialUntil: (d) => `试用至 ${d}`, upcoming: '即将扣款',
+    wontHave: (s) => `还差 ${s}`, willRemain: (s) => `剩余 ${s}`, showMore: '查看更多',
+    firstWallet: '添加第一个钱包', firstWalletText: (s) => `例如余额为 ${s} 的 Apple ID。应用会计算它够扣几次款。`,
+    addWallet: '添加钱包', loadDemo: '加载演示数据',
+    errPositive: '请输入大于零的金额', topUpLabel: (c) => `充值金额（${c}）`, need30: (sum) => ['未来 30 天还差 ', sum, '。'],
+    noLinked: '此钱包没有关联任何订阅。', editWallet: '编辑钱包', topUpEdit: '充值和编辑',
+    errName: '请输入名称', errBalance: (a, b) => `请输入金额，例如 ${a} 或 ${b}`, wallet: '钱包', newWallet: '新钱包', type: '类型', name: '名称',
+    currentBalance: '当前余额', currency: '货币', cardColor: '卡片颜色', save: '保存', deleteWallet: '删除钱包',
+    thenMonthly: '之后按月', thenYearly: '之后按年', perMonthLabel: '每月', perYearLabel: '每年', noWallet: '无钱包', paid: '已扣款', skip: '跳过',
+    noSubs: '还没有订阅', noSubsText: '添加订阅、价格和下次扣款日期。', soon: '未来 3 天', later: '之后',
+    calendarTitle: '日历提醒', calendarText: '将全部扣款安排添加到 Apple 或 Google 日历，手机会在扣款前一天 9:00 提醒您。', addToCalendar: '添加到日历',
+    subscription: '订阅', newSub: '新订阅', popular: '热门服务', amountAfterTrial: '试用结束后价格', amount: '价格', cycle: '扣款周期',
+    afterTrial: '试用结束后扣款', everyMonth: '每月', everyYear: '每年', trialEnd: '试用结束日（首次扣款）', nextDate: '下次扣款日期',
+    dateLetters: { d: '日', m: '月', y: '年' }, quickDate: '快速选择日期', in3: '3 天后', in7: '7 天后', in1m: '1 个月后',
+    walletLater: '可以稍后添加钱包，再在这里关联。', deleteSub: '删除订阅',
+    errDay: '日期应为 01–31', errMonth: '月份应为 01–12', errBadDate: (f) => `日期不存在。格式：${f}`, errNoDate: '请填写日期', errPastDate: '该日期已过，请填写下次扣款日期',
+    nothingYet: '暂无可统计内容', nothingYetText: '添加订阅后，这里会显示每月、每年和未来 30 天的支出。', prepare30: '未来 30 天需准备',
+    noCharges: '此期间没有扣款。', chargesShort: (n, s) => `${n}。计入余额后还差 ${s}。`, chargesOk: (n) => `${n}。钱包余额充足。`,
+    monthly: '每月', yearly: '每年', monthlyNote: '年度总额 ÷ 12', yearlyNote: '按当前价格',
+    trialsNote: (n, s) => `试用结束后（${n} 项），每月将增加 ${s}。`, whereMoney: '哪里需要充值', willCharge: (s) => `将扣款 ${s}`,
+    needSum: (s) => `需充值 ${s}`, covered: '充足', spendBySub: '各订阅支出', perMonth: '/月', rateLine: (e, u) => `换算汇率：1 € = ${e} ₽，1 $ = ${u} ₽。修改`,
+    errNumber: '请输入数字', settings: '设置', theme: '主题', baseCurrency: '分析货币', eurInRub: '1 € 兑卢布', usdInRub: '1 $ 兑卢布',
+    ratesNote: '汇率不会自动更新。初始值仅供参考，请填写当前汇率。', backup: '备份（JSON）', exportBtn: '导出', importBtn: '导入',
+    badFile: '这不是备份文件，数据未更改。', dataNote: '数据仅保存在此浏览器中，清除网站数据后会丢失。导入会替换当前数据。',
+    demo: '演示', demoWarn: '演示数据将替换您的钱包和订阅。如需保留，请先备份。', replace: '替换', cancel: '取消',
+    tiltBtn: '卡片随手机倾斜', tiltOk: '已启用：关闭页面前，卡片会随手机倾斜。', tiltDenied: '浏览器未允许访问运动传感器。', tiltNone: '运动传感器不可用。',
+    undo: '撤销', demoLoaded: '已加载演示数据', walletDeleted: '钱包已删除', walletDeletedMoved: (w) => `钱包已删除。订阅已转到“${w}”`, lastWallet: '无法删除唯一的钱包，请先添加另一个。', subDeleted: '订阅已删除', marked: (n) => `${n}：已记录扣款`,
+    notEnough: (w, s) => `“${w}”还差 ${s}，请先充值。`, chargedFrom: (n, s, w) => `${n}：从“${w}”扣除 ${s}`, skipped: '已跳过本次扣款，余额未变', imported: '已从备份恢复数据',
+    saveError: '浏览器无法保存数据，可能开启了无痕模式或存储空间已满。请在设置中备份。',
+    toLight: '切换到浅色主题', toDark: '切换到深色主题', themeTitle: (s) => `主题：${s}`, sections: '栏目', soonCount: (n) => `即将扣款：${n}`,
+    icsTitle: (n, s) => `${n}：将扣款 ${s}`, icsWallet: (w) => `钱包：${w}`, icsTopUp: (w) => `给“${w}”充值`, icsNote: (s, n) => `扣“${n}”时将差 ${s}`,
+  },
+  de: {
+    appTitle: 'SubPass', appShort: 'SubPass', libsFail: 'Die Bibliotheken konnten nicht geladen werden. Prüfe die Internetverbindung und lade die Seite neu. Deine Daten sind sicher.',
+    tabs: { wallets: 'Guthaben', subs: 'Abos', analytics: 'Analyse' },
+    cycles: { month: 'Monatlich', year: 'Jährlich', trial: 'Testphase' },
+    walletTypes: { apple: 'Apple ID', google: 'Google Play', card: 'Bankkarte', paypal: 'PayPal', cash: 'Bargeld', other: 'Sonstiges' },
+    colors: { graphite: 'Titan', blue: 'Blau', indigo: 'Indigo', green: 'Smaragd', orange: 'Orange', red: 'Rot' },
+    themes: { auto: 'Auto', light: 'Hell', dark: 'Dunkel' }, language: 'Sprache', untitled: 'Ohne Namen', yandex: 'Yandex Plus',
+    days: (n) => count(n, { one: 'Tag', other: 'Tage' }), charges: (n) => count(n, { one: 'Abbuchung', other: 'Abbuchungen' }),
+    subsCount: (n) => count(n, { one: 'Abo', other: 'Abos' }),
+    today: 'heute', tomorrow: 'morgen', inDays: (d) => `in ${d.replace(/Tage$/, 'Tagen')}`, overdue: (d) => `${d} überfällig`, q: (s) => `„${s}“`,
+    close: 'Schließen', balance: 'Guthaben', walletAria: (name, sum) => `${name}, Guthaben ${sum}`,
+    whatIf: 'Was, wenn du auflädst…', topUpSum: 'Aufladebetrag', coversWithTopUp: 'Mit Aufladung reicht es für', recordTopUp: 'Aufladung eintragen', recordTopUpSum: (s) => `Aufladung über ${s} eintragen`,
+    showAllCards: 'Alle Karten anzeigen', topUp: 'Aufladen', noSubsOnWallet: 'Keine Abos auf diesem Guthaben', linkSubHint: 'Verknüpfe ein Abo, dann erscheint hier die Prognose.', addSub: 'Abo hinzufügen',
+    lastsFor: 'Das Geld reicht für', fiveYears: '5+ Jahre', atLeastFive: 'mindestens 5 Jahre', months: (v) => `~\u00a0${v}\u00a0Mon.`, until: (d) => `bis ${d}`,
+    enough: 'Das Guthaben reicht für den gesamten Prognosezeitraum.',
+    lateShort: (sum, name) => ['Es fehlen bereits ', sum, ` für „${name}“.`], willShort: (date, sum, name) => [`Am ${date} fehlen `, sum, ` für „${name}“.`],
+    remindTopUp: 'Ans Aufladen erinnern', spend30: 'Abbuchungen in 30 Tagen', short30: 'Fehlbetrag für 30 Tage',
+    subsOnWallet: 'Abos auf diesem Guthaben', trialUntil: (d) => `Testphase bis ${d}`, upcoming: 'Nächste Abbuchungen',
+    wontHave: (s) => `es fehlen ${s}`, willRemain: (s) => `Rest ${s}`, showMore: 'Mehr anzeigen',
+    firstWallet: 'Erstes Guthaben anlegen', firstWalletText: (s) => `Zum Beispiel eine Apple ID mit ${s} Guthaben. Die App berechnet, für wie viele Abbuchungen es reicht.`,
+    addWallet: 'Guthaben hinzufügen', loadDemo: 'Demodaten laden',
+    errPositive: 'Gib einen Betrag größer als null ein', topUpLabel: (c) => `Aufladung, ${c}`, need30: (sum) => ['Für die nächsten 30 Tage fehlen ', sum, '.'],
+    noLinked: 'Mit diesem Guthaben ist kein Abo verknüpft.', editWallet: 'Guthaben bearbeiten', topUpEdit: 'Aufladen & bearbeiten',
+    errName: 'Gib einen Namen ein', errBalance: (a, b) => `Gib einen Betrag ein, z. B. ${a} oder ${b}`, wallet: 'Guthaben', newWallet: 'Neues Guthaben', type: 'Art', name: 'Name',
+    currentBalance: 'Aktueller Stand', currency: 'Währung', cardColor: 'Kartenfarbe', save: 'Speichern', deleteWallet: 'Guthaben löschen',
+    thenMonthly: 'dann monatlich', thenYearly: 'dann jährlich', perMonthLabel: 'pro Monat', perYearLabel: 'pro Jahr', noWallet: 'Ohne Guthaben', paid: 'Abgebucht', skip: 'Überspringen',
+    noSubs: 'Noch keine Abos', noSubsText: 'Füge ein Abo mit Preis und Datum der nächsten Abbuchung hinzu.', soon: 'Nächste 3 Tage', later: 'Später',
+    calendarTitle: 'Erinnerungen im Kalender', calendarText: 'Trage alle Abbuchungen in den Apple- oder Google-Kalender ein. Dein Telefon erinnert dich am Vortag um 9:00 Uhr.', addToCalendar: 'Zum Kalender hinzufügen',
+    subscription: 'Abo', newSub: 'Neues Abo', popular: 'Beliebte Dienste', amountAfterTrial: 'Preis nach der Testphase', amount: 'Preis', cycle: 'Abrechnung',
+    afterTrial: 'Nach der Testphase abbuchen', everyMonth: 'Jeden Monat', everyYear: 'Jedes Jahr', trialEnd: 'Ende der Testphase (erste Abbuchung)', nextDate: 'Datum der nächsten Abbuchung',
+    dateLetters: { d: 'TT', m: 'MM', y: 'JJJJ' }, quickDate: 'Datum schnell wählen', in3: 'In 3 Tagen', in7: 'In 7 Tagen', in1m: 'In 1 Monat',
+    walletLater: 'Du kannst später ein Guthaben anlegen und hier verknüpfen.', deleteSub: 'Abo löschen',
+    errDay: 'Tag von 01 bis 31', errMonth: 'Monat von 01 bis 12', errBadDate: (f) => `Dieses Datum gibt es nicht. Format: ${f}`, errNoDate: 'Gib ein Datum an', errPastDate: 'Das Datum liegt in der Vergangenheit. Gib die nächste Abbuchung an',
+    nothingYet: 'Noch nichts zu berechnen', nothingYetText: 'Füge Abos hinzu, um die Ausgaben pro Monat, pro Jahr und für die nächsten 30 Tage zu sehen.', prepare30: 'Für die nächsten 30 Tage bereithalten',
+    noCharges: 'Keine Abbuchungen in diesem Zeitraum.', chargesShort: (n, s) => `${n}. Nach Abzug der Guthaben fehlen ${s}.`, chargesOk: (n) => `${n}. Die Guthaben reichen aus.`,
+    monthly: 'Pro Monat', yearly: 'Pro Jahr', monthlyNote: 'Jahressumme ÷ 12', yearlyNote: 'zu aktuellen Preisen',
+    trialsNote: (n, s) => `Nach Ende der Testphasen (${n}) kommen ${s} pro Monat hinzu.`, whereMoney: 'Wo Geld gebraucht wird', willCharge: (s) => `${s} werden abgebucht`,
+    needSum: (s) => `${s} nötig`, covered: 'reicht', spendBySub: 'Ausgaben je Abo', perMonth: '/Mon.', rateLine: (e, u) => `Wechselkurs: 1 € = ${e} ₽, 1 $ = ${u} ₽. Ändern`,
+    errNumber: 'Gib eine Zahl ein', settings: 'Einstellungen', theme: 'Design', baseCurrency: 'Währung der Analyse', eurInRub: '1 € in Rubel', usdInRub: '1 $ in Rubel',
+    ratesNote: 'Die Kurse werden nicht automatisch aktualisiert. Die Startwerte sind Näherungen, trage die aktuellen ein.', backup: 'Sicherungskopie, JSON', exportBtn: 'Exportieren', importBtn: 'Importieren',
+    badFile: 'Das ist keine Sicherungsdatei. Deine Daten bleiben unverändert.', dataNote: 'Die Daten liegen nur in diesem Browser und gehen beim Löschen der Websitedaten verloren. Ein Import ersetzt die aktuellen Daten.',
+    demo: 'Demo', demoWarn: 'Die Demodaten ersetzen deine Guthaben und Abos. Sichere sie vorher, falls du sie brauchst.', replace: 'Ersetzen', cancel: 'Abbrechen',
+    tiltBtn: 'Karte mit dem Telefon neigen', tiltOk: 'Fertig: Die Karte folgt der Neigung, bis du die Seite schließt.', tiltDenied: 'Der Browser hat den Zugriff auf den Bewegungssensor nicht erlaubt.', tiltNone: 'Bewegungssensor nicht verfügbar.',
+    undo: 'Rückgängig', demoLoaded: 'Demodaten geladen', walletDeleted: 'Guthaben gelöscht', walletDeletedMoved: (w) => `Guthaben gelöscht. Abos wurden auf „${w}“ übertragen`, lastWallet: 'Dein einziges Guthaben kann nicht gelöscht werden. Lege zuerst ein weiteres an.', subDeleted: 'Abo gelöscht', marked: (n) => `${n}: Abbuchung vermerkt`,
+    notEnough: (w, s) => `Bei „${w}“ fehlen ${s}. Lade zuerst auf.`, chargedFrom: (n, s, w) => `${n}: −${s} von „${w}“`, skipped: 'Abbuchung übersprungen, Stand unverändert', imported: 'Daten aus der Sicherung geladen',
+    saveError: 'Der Browser kann die Daten nicht speichern. Vielleicht ist der private Modus aktiv oder der Speicher voll. Sichere die Daten in den Einstellungen.',
+    toLight: 'Helles Design aktivieren', toDark: 'Dunkles Design aktivieren', themeTitle: (s) => `Design: ${s}`, sections: 'Bereiche', soonCount: (n) => `Bald fällig: ${n}`,
+    icsTitle: (n, s) => `${n}: ${s} werden abgebucht`, icsWallet: (w) => `Guthaben: ${w}`, icsTopUp: (w) => `„${w}“ aufladen`, icsNote: (s, n) => `Es fehlen ${s} für „${n}“`,
+  },
+};
+
+// Текущий язык. App задаёт его в начале каждой отрисовки, компоненты читают L и LOCALE
+let L, LOCALE;
+function setLocale(lang) { L = I18N[lang]; LOCALE = LANGS[lang].locale; }
+setLocale(detectLang());
+
+const STORAGE_KEY = 'finance-tracker:v1';
+
+if (!window.React || !window.ReactDOM || !window.htm || !window.lucide) {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)).settings.lang; } catch (_) {}
+  if (Object.hasOwn(I18N, saved)) setLocale(saved);
+  const p = document.createElement('p');
+  p.style.cssText = 'padding:40px 20px;text-align:center';
+  p.textContent = L.libsFail;
+  document.getElementById('root').replaceChildren(p);
+  return;
+}
+
+const { useState, useEffect, useLayoutEffect, useRef, useMemo } = React;
+const html = htm.bind(React.createElement);
+
+/* ───────── Справочники ───────── */
+
+const CORRUPT_KEY = 'finance-tracker:corrupt';
+const CURRENCIES = { EUR: '€', USD: '$', RUB: '₽' };
+const CYCLES = { month: 1, year: 1, trial: 1 }; // подписи — в I18N
+const CYCLE_DAYS = { month: 30, year: 365 };
+const SOON_DAYS = 3;
+const PLAN_DAYS = 30;
+const HORIZON_MONTHS = 60; // прогноз по кошельку: не дальше 5 лет
+
+const WALLET_TYPES = {
+  apple:  { icon: 'Apple',            color: 'graphite' },
+  google: { icon: 'Play',             color: 'green' },
+  card:   { icon: 'CreditCard',       color: 'blue' },
+  paypal: { icon: 'CircleDollarSign', color: 'indigo' },
+  cash:   { icon: 'Banknote',         color: 'orange' },
+  other:  { icon: 'Wallet',           color: 'red' },
+};
+// c — два цвета свечения и отлива карты
+const COLORS = {
+  graphite: { c: ['#ff8a30', '#c4a078'] },
+  blue:     { c: ['#0a84ff', '#22b8cf'] },
+  indigo:   { c: ['#5e5ce6', '#bf5af2'] },
+  green:    { c: ['#10b981', '#0e8fa3'] },
+  orange:   { c: ['#ffb300', '#ff5e3a'] },
+  red:      { c: ['#ff375f', '#ff7a50'] },
+};
+const glow = (color) => ({ '--g1': COLORS[color].c[0], '--g2': COLORS[color].c[1] });
+// Затемнение сверху, чтобы белый значок читался на любом цвете
+const swatch = (color) => ({ background: `linear-gradient(rgba(0,0,0,.28),rgba(0,0,0,.28)), linear-gradient(145deg,${COLORS[color].c.join(',')})` });
+
+// Цвета популярных сервисов. Ключ ищется с начала любого слова в названии; более точные ключи стоят выше
+const BRANDS = [
+  ['#fa243c', 'apple music'], ['#6e6e73', 'apple tv', 'apple one', 'github', 'notion', 'midjourney', 'cursor', 'medium', 'x premium'], ['#f5487f', 'apple fitness'], ['#ff7a00', 'apple arcade'],
+  ['#3693f3', 'icloud', 'apple'], ['#e50914', 'netflix'], ['#1db954', 'spotify'], ['#ff0033', 'youtube', 'ютуб'],
+  ['#10a37f', 'chatgpt', 'openai'], ['#d97757', 'claude', 'anthropic'], ['#1f8a9e', 'perplexity'], ['#4285f4', 'google', 'gemini'],
+  ['#ff5500', 'кинопоиск', 'kinopoisk'], ['#ffcc00', 'яндекс', 'yandex'], ['#2aabee', 'telegram', 'телеграм'], ['#0077ff', 'vk', 'вк', 'вконтакте'],
+  ['#21a038', 'сбер', 'sber'], ['#7b2cff', 'okko', 'окко'], ['#ea003d', 'ivi', 'иви'], ['#e30611', 'мтс'],
+  ['#0f79af', 'amazon', 'prime video'], ['#113ccf', 'disney'], ['#7a3ff2', 'hbo', 'twitch'], ['#a238ff', 'deezer'], ['#f8991c', 'audible'],
+  ['#0070d1', 'playstation', 'ps plus'], ['#107c10', 'xbox'], ['#e60012', 'nintendo'], ['#1b6fb3', 'steam'],
+  ['#f24e1e', 'figma'], ['#eb1000', 'adobe'], ['#00a4b8', 'canva'], ['#d83b01', 'microsoft', 'office'], ['#0061ff', 'dropbox'], ['#0b5cff', 'zoom'],
+  ['#5865f2', 'discord'], ['#58cc02', 'duolingo'], ['#fc4c02', 'strava'], ['#ff424d', 'patreon'], ['#0a66c2', 'linkedin'], ['#fd3a73', 'tinder'], ['#4687ff', 'nordvpn'],
+];
+const OTHER_COLORS = ['#1f6fd0', '#7a4fd0', '#1d7d4f', '#b8500f', '#c22f52', '#4d5563'];
+function brandColor(name) {
+  const text = ' ' + name.toLowerCase();
+  const brand = BRANDS.find(([, ...keys]) => keys.some((k) => text.includes(' ' + k)));
+  if (brand) return brand[0];
+  return OTHER_COLORS[[...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % OTHER_COLORS.length];
+}
+// Значок сервиса (Lucide). Ключи ищутся так же, как в BRANDS; «Музыка» стоит выше «Play»
+const BRAND_ICONS = [
+  ['Cloud', 'icloud'],
+  ['Music', 'apple music', 'spotify', 'youtube music', 'яндекс музык', 'яндекс.музык', 'yandex music'],
+  ['Play', 'youtube', 'ютуб', 'netflix', 'кинопоиск', 'kinopoisk'],
+  ['Sparkles', 'chatgpt', 'openai', 'claude', 'anthropic', 'midjourney'],
+  ['Gamepad2', 'ps plus', 'playstation', 'xbox', 'game pass'],
+  ['Shield', 'vpn', 'nordvpn', 'expressvpn', 'protonvpn', 'adguard vpn', 'surfshark'],
+  ['Send', 'telegram', 'телеграм'],
+];
+function brandIcon(name) {
+  const text = ' ' + name.toLowerCase();
+  const found = BRAND_ICONS.find(([, ...keys]) => keys.some((k) => text.includes(' ' + k)));
+  return found ? found[0] : 'CreditCard';
+}
+// Популярные сервисы для быстрого заполнения формы. Цены примерные, в долларах за месяц
+const PRESETS = [
+  ['iCloud+', 1], ['Apple Music', 10.99], ['Spotify', 11.99], ['YouTube Premium', 13.99],
+  ['ChatGPT Plus', 20], ['Claude Pro', 20], ['Telegram Premium', 4.99], ['Netflix', 17.99],
+];
+// Чёрный или белый значок: что контрастнее на этом цвете
+function inkOn(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b > .3 ? '#1d1d1f' : '#ffffff';
+}
+
+/* ───────── Деньги (в целых центах) ───────── */
+
+const toCents = (n) => Math.round(Number(n) * 100);
+// like — число, по которому решается, показывать ли копейки: при накручивании счётчика формат не должен прыгать
+const fmtMoney = (cents, currency, like = cents) => new Intl.NumberFormat(LOCALE, {
+  style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: like % 100 === 0 ? 0 : 2, maximumFractionDigits: like % 100 === 0 ? 0 : 2,
+}).format(cents / 100);
+// rates — сколько рублей стоит единица валюты
+const convert = (cents, from, to, rates) => from === to ? cents : Math.round(cents * rates[from] / rates[to]);
+const fmtNumber = (n) => n.toLocaleString(LOCALE);
+// Число для поля ввода: с разделителем дроби выбранного языка, без разделителей тысяч
+const numText = (n) => String(n).replace('.', new Intl.NumberFormat(LOCALE).formatToParts(1.1).find((p) => p.type === 'decimal').value);
+// Возвращает число или null, если введено не число. Понимает «1 299,90»
+function parseAmount(text) {
+  const s = String(text).replace(/\s/g, '').replace(',', '.');
+  return /^\d{1,9}(\.\d{1,2})?$/.test(s) ? Number(s) : null;
+}
+
+/* ───────── Даты (строки YYYY-MM-DD) ───────── */
+
+const pad = (n) => String(n).padStart(2, '0');
+const isDate = (s) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m - 1);
+};
+const daysInMonth = (y, m0) => new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const utc = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+const addDays = (iso, n) => new Date(utc(iso) + n * 864e5).toISOString().slice(0, 10);
+// Календарный сдвиг на n месяцев — только для горизонтов прогноза и быстрого выбора даты, не для циклов подписок
+function addMonths(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const total = y * 12 + (m - 1) + n;
+  const ny = Math.floor(total / 12), nm = total % 12;
+  return `${ny}-${pad(nm + 1)}-${pad(Math.min(d, daysInMonth(ny, nm)))}`;
+}
+// Порядок частей и разделитель даты в поле ввода — как принято в языке: 31.12.2026, 12/31/2026, 2026/12/31
+function dateFormat() {
+  const parts = new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).formatToParts(new Date(Date.UTC(2000, 10, 22)));
+  const order = parts.filter((p) => p.type !== 'literal').map((p) => p.type[0]); // 'd', 'm', 'y'
+  return { order, sep: parts.find((p) => p.type === 'literal').value, lens: order.map((k) => (k === 'y' ? 4 : 2)) };
+}
+const isoToText = (iso, f) => { const [y, m, d] = iso.split('-'); return f.order.map((k) => ({ y, m, d })[k]).join(f.sep); };
+// Текст поля → YYYY-MM-DD или null. Год из двух цифр (и «0027») — это 20xx
+function textToIso(text, f) {
+  const parts = text.split(f.sep);
+  if (parts.length !== 3) return null;
+  const v = {};
+  f.order.forEach((k, i) => { v[k] = parts[i]; });
+  if (!/^\d{1,2}$/.test(v.d) || !/^\d{1,2}$/.test(v.m) || !/^(\d{2}|\d{4})$/.test(v.y)) return null;
+  const y = Number(v.y) < 100 ? 2000 + Number(v.y) : Number(v.y);
+  const iso = `${y}-${pad(v.m)}-${pad(v.d)}`;
+  return y >= 2000 && y <= 2099 && isDate(iso) ? iso : null;
+}
+// Ввод цифрами: разделители ставятся сами, «5.» превращается в «05.»
+function maskDate(raw, deleting, f) {
+  const parts = [''];
+  for (const ch of raw) {
+    const i = parts.length - 1;
+    if (/\d/.test(ch)) {
+      if (parts[i].length < f.lens[i]) parts[i] += ch;
+      else if (i < 2) parts.push(ch);
+    } else if (i < 2 && parts[i]) parts.push('');
+  }
+  if (!deleting) {
+    const last = parts.length - 1;
+    if (last < 2 && parts[last].length === f.lens[last]) parts.push('');
+    else if (last > 0 && !parts[last] && f.order[last - 1] !== 'y') parts[last - 1] = pad(parts[last - 1]);
+  }
+  return parts.join(f.sep);
+}
+function fmtDate(iso, today) {
+  const opts = { day: 'numeric', month: 'short', timeZone: 'UTC' };
+  if (iso.slice(0, 4) !== today.slice(0, 4)) opts.year = 'numeric';
+  return new Intl.DateTimeFormat(LOCALE, opts).format(new Date(utc(iso)));
+}
+function relDay(iso, today) {
+  const n = daysBetween(today, iso);
+  if (n < 0) return L.overdue(L.days(-n));
+  return n === 0 ? L.today : n === 1 ? L.tomorrow : L.inDays(L.days(n));
+}
+
+/* ───────── Расчёты ───────── */
+
+// Шаг в днях: «Месяц» — строго 30, «Год» — строго 365. Триал после первого списания идёт по trialThen
+const stepDays = (sub) => CYCLE_DAYS[sub.cycle === 'trial' ? sub.trialThen : sub.cycle];
+
+// Дата i-го списания, считая от nextDate
+const chargeDate = (sub, i) => addDays(sub.nextDate, i * stepDays(sub));
+const chargesPerYear = (sub) => 365 / stepDays(sub);
+
+// Все списания подписки по дату until включительно
+function occurrences(sub, until) {
+  const out = [];
+  for (let i = 0; ; i++) {
+    const date = chargeDate(sub, i);
+    if (date > until) return out;
+    out.push({ sub, date });
+  }
+}
+
+const byDate = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.cents - b.cents;
+
+// Списания с кошелька по порядку, пока хватает баланса
+function forecastWallet(wallet, subs, rates, today) {
+  const linked = subs.filter((s) => s.walletId === wallet.id);
+  const until = addMonths(today, HORIZON_MONTHS);
+  const charges = linked.flatMap((s) => occurrences(s, until))
+    .map((c) => ({ ...c, cents: convert(toCents(c.sub.amount), c.sub.currency, wallet.currency, rates) }))
+    .sort(byDate);
+  let left = toCents(wallet.balance), covered = 0, shortage = null;
+  const timeline = [];
+  for (const c of charges) {
+    left -= c.cents;
+    timeline.push({ ...c, left });
+    if (left < 0) { shortage = { date: c.date, sub: c.sub, missing: -left }; break; }
+    covered++;
+  }
+  const planUntil = addDays(today, PLAN_DAYS);
+  const next30 = charges.filter((c) => c.date <= planUntil).reduce((s, c) => s + c.cents, 0);
+  return {
+    linked, timeline, covered, shortage, next30, charges,
+    topUp30: Math.max(0, next30 - toCents(wallet.balance)),
+    approx: linked.some((s) => s.currency !== wallet.currency),
+  };
+}
+
+// Шкала ползунка «Что если»: примерно до суммы на год, не больше ~200 делений. В целых единицах валюты
+function topUpScale(f, currency, today) {
+  const base = currency === 'RUB' ? 50 : 1, until = addMonths(today, 12);
+  const year = f.charges.filter((c) => c.date <= until).reduce((s, c) => s + c.cents, 0) / 100;
+  const target = Math.max(year, base * 20);
+  let step = base;
+  for (let i = 1; target / step > 200; i++) step = base * [1, 2, 5][i % 3] * 10 ** Math.floor(i / 3);
+  return { step, max: Math.ceil(target / (step * 10)) * step * 10 };
+}
+
+function analytics(state, today) {
+  const { subs, wallets, settings: { base, rates } } = state;
+  const conv = (cents, from) => convert(cents, from, base, rates);
+  const yearly = (s) => Math.round(toCents(s.amount) * chargesPerYear(s));
+  const regular = subs.filter((s) => s.cycle !== 'trial');
+  const trials = subs.filter((s) => s.cycle === 'trial');
+  const sumYear = (list) => list.reduce((sum, s) => sum + conv(yearly(s), s.currency), 0);
+  const until = addDays(today, PLAN_DAYS);
+  const upcoming = subs.flatMap((s) => occurrences(s, until))
+    .map((c) => ({ ...c, cents: conv(toCents(c.sub.amount), c.sub.currency) })).sort(byDate);
+
+  const rows = wallets.map((w) => {
+    const f = forecastWallet(w, subs, rates, today);
+    return { id: w.id, name: w.name, need: f.next30, topUp: f.topUp30, currency: w.currency };
+  }).filter((r) => r.need > 0);
+  const known = new Set(wallets.map((w) => w.id));
+  const loose = upcoming.filter((c) => !known.has(c.sub.walletId)).reduce((s, c) => s + c.cents, 0);
+  if (loose > 0) rows.push({ id: 'none', name: null, need: loose, topUp: loose, currency: base });
+
+  const year = sumYear(regular);
+  return {
+    year, month: Math.round(year / 12), trialMonth: Math.round(sumYear(trials) / 12), trials: trials.length,
+    upcoming, total30: upcoming.reduce((s, c) => s + c.cents, 0),
+    topUp30: rows.reduce((s, r) => s + conv(r.topUp, r.currency), 0), rows,
+    top: regular.map((s) => ({ sub: s, month: Math.round(conv(yearly(s), s.currency) / 12) })).sort((a, b) => b.month - a.month),
+    approx: subs.some((s) => s.currency !== base) || rows.some((r) => r.currency !== base),
+  };
+}
+
+/* ───────── Файлы: календарь и копия ───────── */
+
+function download(name, type, text) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const icsDate = (iso) => iso.replaceAll('-', '');
+const icsText = (t) => t.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
+// RFC 5545: строка не длиннее 75 байт, продолжение начинается с пробела
+function icsFold(line) {
+  const enc = new TextEncoder();
+  let out = '', size = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (size + n > 75) { out += '\r\n '; size = 1; }
+    out += ch; size += n;
+  }
+  return out;
+}
+// Повтор с тем же шагом, что chargeDate
+const icsRule = (sub) => 'FREQ=DAILY;INTERVAL=' + stepDays(sub);
+// events: { uid, date, title, note, rule, alarms }. События на весь день, напоминание — в 9 утра за указанное число дней
+function buildIcs(events) {
+  const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SubPass//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  for (const e of events) {
+    lines.push('BEGIN:VEVENT', `UID:${e.uid}@finance-tracker`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(e.date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(e.date, 1))}`,
+      `SUMMARY:${icsText(e.title)}`, `DESCRIPTION:${icsText(e.note)}`, 'TRANSP:TRANSPARENT');
+    if (e.rule) lines.push('RRULE:' + e.rule);
+    for (const days of e.alarms) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(e.title)}`, `TRIGGER:-PT${days * 24 - 9}H`, 'END:VALARM');
+    lines.push('END:VEVENT');
+  }
+  return [...lines, 'END:VCALENDAR'].map(icsFold).join('\r\n') + '\r\n';
+}
+const subEvents = (subs, wallets) => subs.map((s) => {
+  const wallet = wallets.find((w) => w.id === s.walletId);
+  return { uid: 'sub-' + s.id, date: s.nextDate, title: L.icsTitle(s.name, fmtMoney(toCents(s.amount), s.currency)),
+    note: wallet ? L.icsWallet(wallet.name) : L.noWallet, rule: icsRule(s), alarms: [1] };
+});
+const topUpEvent = (wallet, f, today) => ({
+  uid: 'topup-' + wallet.id, date: f.shortage.date < today ? today : f.shortage.date, title: L.icsTopUp(wallet.name),
+  note: L.icsNote((f.approx ? '≈\u00a0' : '') + fmtMoney(f.shortage.missing, wallet.currency), f.shortage.sub.name), alarms: [3, 1],
+});
+
+/* ───────── Хранилище ───────── */
+
+// Названия типа «карта» из прежних версий: тоже стандартные, а не введённые пользователем
+const OLD_CARD_NAMES = ['Card', 'Карта', 'Tarjeta', 'Karte'];
+const isDefaultName = (type, name) => Object.values(I18N).some((d) => d.walletTypes[type] === name) || (type === 'card' && OLD_CARD_NAMES.includes(name));
+// Своё название остаётся как есть, стандартное берётся из словаря выбранного языка
+const walletName = (w, words) => (w.custom ? w.name : words.walletTypes[w.type]);
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const emptyState = () => normalize({});
+// Выбранный кошелёк, а если его удалили — первый
+const activeWallet = (state) => state.wallets.find((w) => w.id === state.settings.active) || state.wallets[0];
+
+// Приводит любые прочитанные данные к корректному виду
+function normalize(raw) {
+  const obj = (v) => (v && typeof v === 'object' ? v : {});
+  const list = (v) => (Array.isArray(v) ? v.map(obj) : []);
+  const pick = (v, dict, def) => (typeof v === 'string' && Object.hasOwn(dict, v) ? v : def);
+  const num = (v, def) => (Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : def);
+  const text = (v, def) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : def);
+  const id = (v) => (typeof v === 'string' && v ? v : uid());
+  const src = obj(raw), set = obj(src.settings), r = obj(set.rates);
+  const rate = (v, def) => (Number.isFinite(v) && v > 0 ? v : def);
+  const lang = pick(set.lang, LANGS, detectLang());
+  const words = I18N[lang];
+
+  const wallets = list(src.wallets).map((w) => {
+    const type = pick(w.type, WALLET_TYPES, 'other');
+    const name = text(w.name, '');
+    // В старых данных признака custom нет: своим считается название, не совпадающее со стандартным ни на одном языке
+    const custom = !!name && (typeof w.custom === 'boolean' ? w.custom : !isDefaultName(type, name));
+    return {
+      id: id(w.id), type, custom, name: walletName({ type, custom, name }, words), balance: num(w.balance, 0),
+      currency: pick(w.currency, CURRENCIES, 'EUR'), color: pick(w.color, COLORS, WALLET_TYPES[type].color),
+    };
+  });
+  const ids = new Set(wallets.map((w) => w.id));
+  const main = wallets.find((w) => w.type === 'apple') || wallets[0];
+  const subs = list(src.subs).filter((s) => isDate(s.nextDate)).map((s) => ({
+    id: id(s.id), name: text(s.name, words.untitled), amount: num(s.amount, 0),
+    currency: pick(s.currency, CURRENCIES, 'EUR'), cycle: pick(s.cycle, CYCLES, 'month'),
+    trialThen: s.trialThen === 'year' ? 'year' : 'month', nextDate: s.nextDate,
+    walletId: ids.has(s.walletId) ? s.walletId : null,
+  }));
+  return {
+    version: 1, wallets, subs,
+    settings: {
+      lang,
+      theme: ['auto', 'light', 'dark'].includes(set.theme) ? set.theme : 'auto',
+      base: pick(set.base, CURRENCIES, 'EUR'),
+      active: ids.has(set.active) ? set.active : main ? main.id : null, // кошелёк на главной карте
+      rates: { RUB: 1, EUR: rate(r.EUR, 95), USD: rate(r.USD, 82) },
+    },
+  };
+}
+
+// Примерные данные: даты считаются от сегодняшней, цены условные. Настройки пользователя сохраняются
+function demoState(settings, today) {
+  const words = I18N[settings.lang];
+  const sub = (name, amount, currency, days, walletId, extra) => ({ name, amount, currency, cycle: 'month', nextDate: addDays(today, days), walletId, ...extra });
+  return normalize({
+    wallets: [
+      { id: 'demo-apple', type: 'apple', name: 'Apple ID', balance: 48.5, currency: 'EUR' },
+      { id: 'demo-google', type: 'google', name: 'Google Play', balance: 31, currency: 'EUR' },
+      { id: 'demo-card', type: 'card', name: words.walletTypes.card, balance: 2450, currency: 'RUB' },
+    ],
+    subs: [
+      sub('iCloud+', 2.99, 'EUR', 2, 'demo-apple'), sub('Apple Music', 10.99, 'EUR', 9, 'demo-apple'),
+      sub('ChatGPT Plus', 22.99, 'EUR', 0, 'demo-apple'), sub('Claude Pro', 18, 'EUR', 6, 'demo-apple', { cycle: 'trial' }),
+      sub('YouTube Premium', 12.99, 'EUR', 12, 'demo-google'), sub('Duolingo', 59.99, 'EUR', 74, 'demo-google', { cycle: 'year' }),
+      sub(words.yandex, 399, 'RUB', 4, 'demo-card', { id: 'demo-yandex' }), sub('Telegram Premium', 299, 'RUB', 17, 'demo-card'), sub('Netflix', 9.99, 'EUR', 21, 'demo-card'),
+    ],
+    settings: { ...settings, active: 'demo-apple' },
+  });
+}
+
+// Смена языка. Стандартные названия кошельков и нетронутые названия из демо-данных переводятся
+function withLang(state, lang) {
+  const next = I18N[lang], prev = I18N[state.settings.lang];
+  const rename = (item, id, pick) => (item.id === id && item.name === pick(prev) ? { ...item, name: pick(next) } : item);
+  return {
+    ...state, settings: { ...state.settings, lang },
+    wallets: state.wallets.map((w) => ({ ...w, name: walletName(w, next) })),
+    subs: state.subs.map((s) => rename(s, 'demo-yandex', (d) => d.yandex)),
+  };
+}
+
+function loadState() {
+  let text = null;
+  try {
+    text = localStorage.getItem(STORAGE_KEY);
+    return text ? normalize(JSON.parse(text)) : emptyState();
+  } catch (e) {
+    try { if (text) localStorage.setItem(CORRUPT_KEY, text); } catch (_) {}
+    return emptyState();
+  }
+}
+
+/* ───────── Движение (CSS и Web Animations API) ───────── */
+
+const PRESS = 'press active:scale-[0.96]';
+const GLASS = 'bg-white/75 backdrop-blur-xl backdrop-saturate-[1.8] dark:bg-zinc-900/75 border-black/5 dark:border-white/10';
+const CARD = 'rounded-[22px] border border-black/5 bg-white/85 shadow-glass backdrop-blur-xl backdrop-saturate-[1.8] dark:border-white/10 dark:bg-zinc-900/75';
+const SOFT = getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Без этого обработчика Safari на iOS не включает :active
+document.addEventListener('touchstart', () => {}, { passive: true });
+
+// Вызывает run сразу, если элемент уже на экране, иначе — когда до него докрутят. Возвращает функцию отмены
+function whenVisible(el, run) {
+  if (el.getBoundingClientRect().top < innerHeight) { run(); return () => {}; }
+  const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: '0px 0px -24px' });
+  io.observe(el);
+  return () => io.disconnect();
+}
+
+// Копия исчезающего элемента: доигрывает скрытие, пока React уже убрал оригинал
+function ghost(el, rect, to, zIndex) {
+  if (reducedMotion()) return;
+  const g = el.cloneNode(true);
+  g.inert = true;
+  g.setAttribute('aria-hidden', 'true');
+  Object.assign(g.style, { position: 'fixed', left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px',
+    margin: 0, zIndex, listStyle: 'none', pointerEvents: 'none', animation: 'none' });
+  document.body.appendChild(g);
+  const remove = () => g.remove();
+  g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: to }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).finished.then(remove, remove);
+}
+
+// Анимирует элементы с data-flip внутри контейнера: новые появляются, соседи плавно переезжают, удалённые исчезают.
+// Контейнеру нужен position: relative, промежуточным обёрткам — нет.
+function useFlip() {
+  const ref = useRef(null), prev = useRef(null), waiting = useRef(new Map());
+  useEffect(() => () => waiting.current.forEach((cancel) => cancel()), []);
+  useLayoutEffect(() => {
+    const box = ref.current, old = prev.current;
+    const measure = () => {
+      const items = new Map();
+      box.querySelectorAll('[data-flip]').forEach((el) => items.set(el.dataset.flip,
+        { el, x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
+      return (prev.current = { items, width: box.offsetWidth });
+    };
+    const { items, width } = measure();
+    // Высоты и отступы, которые меняет сам CSS: пока идёт переход, соседей не двигаем, после — запоминаем новые места
+    const layout = (name) => name === 'margin-top' || name === 'grid-template-rows';
+    box.ontransitionend = (e) => { if (layout(e.propertyName)) measure(); };
+    const moving = box.getAnimations({ subtree: true }).some((a) => layout(a.transitionProperty));
+    if (reducedMotion()) return;
+    let order = 0;
+    items.forEach((p, key) => {
+      const was = old && old.items.get(key);
+      const run = (from, delay) => p.el.animate([from, { opacity: 1, transform: 'none' }], { id: 'flip', duration: 440, delay, easing: SOFT, fill: 'backwards' });
+      if (!was) {
+        const appear = () => run({ opacity: 0, transform: 'translateY(28px) scale(.95)' }, old ? 0 : Math.min(order++, 8) * 55);
+        if (box.closest('dialog') || p.el.getBoundingClientRect().top < innerHeight) return appear();
+        // Ниже экрана: ждёт прокрутки
+        p.el.style.opacity = 0;
+        waiting.current.set(p.el, whenVisible(p.el, () => { waiting.current.delete(p.el); p.el.style.opacity = ''; order = 0; appear(); }));
+        return;
+      }
+      // Если часть элементов убрали, оставшиеся переезжают, даже когда ниже что-то раскрывается
+      if (waiting.current.has(p.el) || (moving && old.items.size === items.size)) return;
+      if (old.width !== width || (was.x === p.x && was.y === p.y)) return;
+      const now = new DOMMatrix(getComputedStyle(p.el).transform); // сдвиг незаконченной анимации
+      p.el.getAnimations().forEach((a) => a.id === 'flip' && a.cancel());
+      run({ opacity: 1, transform: `translate(${was.x - p.x + now.e}px, ${was.y - p.y + now.f}px)` }, 0);
+    });
+    if (!old || box.closest('dialog')) return;
+    const o = box.getBoundingClientRect();
+    old.items.forEach((p, key) => {
+      if (!items.has(key)) ghost(p.el, { left: o.left + p.x, top: o.top + p.y, width: p.w, height: p.h }, 'scale(.9)', 1);
+    });
+  });
+  return ref;
+}
+
+// Наклон карты за курсором, пальцем или телефоном: пружина пишет --x и --y прямо в стиль, без перерисовки React.
+// За курсором и пальцем следит любая карта; раскрытая вдобавок качается при раскрытии и слушает датчик телефона
+function useTilt(open) {
+  const stage = useRef(null), card = useRef(null);
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const box = stage.current, el = card.current, s = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
+    let raf = 0, last = 0, held = false, rest = null;
+    const frame = (now) => {
+      const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+      s.vx += ((s.tx - s.x) * 150 - s.vx * 15) * dt; s.x += s.vx * dt;
+      s.vy += ((s.ty - s.y) * 150 - s.vy * 15) * dt; s.y += s.vy * dt;
+      const still = Math.abs(s.tx - s.x) + Math.abs(s.ty - s.y) < .002 && Math.abs(s.vx) + Math.abs(s.vy) < .01;
+      if (still) { s.x = s.tx; s.y = s.ty; s.vx = s.vy = 0; }
+      el.style.setProperty('--x', s.x.toFixed(4));
+      el.style.setProperty('--y', s.y.toFixed(4));
+      raf = still ? 0 : requestAnimationFrame(frame);
+    };
+    const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+    const move = (e) => {
+      const r = box.getBoundingClientRect();
+      held = true; s.tx = clamp((e.clientX - r.left) / r.width * 2 - 1); s.ty = clamp((e.clientY - r.top) / r.height * 2 - 1); wake();
+    };
+    const leave = () => { held = false; s.tx = s.ty = 0; wake(); };
+    // Нейтральное положение медленно подстраивается под то, как держат телефон
+    const orient = (e) => {
+      if (held || e.gamma === null || e.beta === null) return;
+      if (!rest) rest = { g: e.gamma, b: e.beta };
+      rest.g += (e.gamma - rest.g) * .02; rest.b += (e.beta - rest.b) * .02;
+      const x = clamp((e.gamma - rest.g) / 22), y = clamp((e.beta - rest.b) / 22);
+      if (Math.abs(x - s.tx) + Math.abs(y - s.ty) > .01) { s.tx = x; s.ty = y; wake(); }
+    };
+    const listen = () => { removeEventListener('deviceorientation', orient); addEventListener('deviceorientation', orient); };
+    if (open) { s.vx = 9; s.vy = -3; wake(); }
+    box.addEventListener('pointermove', move);
+    for (const t of ['pointerleave', 'pointercancel']) box.addEventListener(t, leave);
+    if (open && matchMedia('(pointer: coarse)').matches) { listen(); addEventListener('tilt-allowed', listen); }
+    return () => {
+      cancelAnimationFrame(raf);
+      box.removeEventListener('pointermove', move);
+      for (const t of ['pointerleave', 'pointercancel']) box.removeEventListener(t, leave);
+      removeEventListener('deviceorientation', orient); removeEventListener('tilt-allowed', listen);
+      el.style.removeProperty('--x'); el.style.removeProperty('--y');
+    };
+  }, [open]);
+  return [stage, card];
+}
+
+// Проигрывает закрытие открытой шторки, затем вызывает done. swap — сразу откроется другая, затемнение остаётся
+let sheetSwap = false;
+function leaveSheet(done, swap) {
+  const d = document.querySelector('dialog.sheet[open]');
+  sheetSwap = Boolean(d && swap);
+  if (!d) return done();
+  if (d.inert) return;
+  d.inert = true; // защита от повторной отправки формы во время закрытия
+  d.classList.toggle('keep-dim', sheetSwap);
+  d.classList.add('closing');
+  Promise.allSettled(d.getAnimations().map((a) => a.finished)).then(() => {
+    if (!swap && d.open) d.close(); // возвращает фокус на кнопку, открывшую шторку
+    done();
+  });
+}
+
+/* ───────── Базовые компоненты ───────── */
+
+function Icon({ name, size = 20, className = '' }) {
+  const node = lucide.icons[name];
+  return html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+    strokeLinecap="round" strokeLinejoin="round" className=${'shrink-0 ' + className} aria-hidden="true">
+    ${(node ? node[2] : []).map(([tag, attrs], i) => React.createElement(tag, { ...attrs, key: i }))}</svg>`;
+}
+
+const BTN = {
+  primary: 'bg-[#0071e3] text-white disabled:opacity-40', soft: 'bg-field text-ink',
+  danger: 'bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300',
+};
+function Button({ kind = 'primary', icon, className = '', children, ...rest }) {
+  return html`<button type="button" ...${rest} className=${`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-4 py-1.5 text-center text-[15px] font-semibold leading-tight ${PRESS} ${BTN[kind]} ${className}`}>
+    ${icon && html`<${Icon} name=${icon} size=${18} />`}${children}</button>`;
+}
+
+// Число. При появлении показывается сразу; докручивается, только когда значение изменилось на глазах. ms={0} — без накрутки.
+// format(текущее, конечное) → строка. fit — предельный размер шрифта в px: длинное число уменьшается, чтобы влезть в родителя с классом cq.
+// chars — длина, под которую считать размер, чтобы он не менялся вместе со значением
+function Num({ value, format = String, ms = 900, fit, chars = 0, className = '' }) {
+  const ref = useRef(null), shown = useRef(null);
+  const final = format(value, value);
+  useLayoutEffect(() => {
+    const el = ref.current, from = shown.current;
+    const put = (v) => { shown.current = v; el.textContent = format(v, value); };
+    if (from === null || from === value || !ms || reducedMotion()) return put(value);
+    put(from);
+    let raf = 0, start = 0;
+    const frame = (now) => {
+      start = start || now;
+      const p = Math.min((now - start) / ms, 1);
+      put(p < 1 ? Math.round(from + (value - from) * (1 - (1 - p) ** 4)) : value);
+      if (p < 1) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [value, final]);
+  const style = fit && { fontSize: `min(${fit}px, ${(150 / Math.max(final.length, chars, 1)).toFixed(2)}cqw)` };
+  return html`<span className=${className} style=${style || undefined}><span ref=${ref} aria-hidden="true" /><span className="sr-only">${final}</span></span>`;
+}
+
+function Sheet({ title, onClose, dismissable, children }) {
+  const ref = useRef(null);
+  const height = useRef(0);
+  const [className] = useState(() => `sheet border ${GLASS} ${sheetSwap ? 'keep-dim' : ''}`);
+  useEffect(() => { if (!ref.current.open) ref.current.showModal(); }, []);
+  // Высота шторки меняется плавно, когда внутри появляются ошибки или строки
+  useLayoutEffect(() => {
+    const d = ref.current, was = height.current, now = d.offsetHeight;
+    height.current = now;
+    if (was && now && Math.abs(was - now) > 1 && !d.inert && !reducedMotion()) d.animate([{ height: was + 'px' }, { height: now + 'px' }], { duration: 380, easing: SOFT });
+  });
+  return html`<dialog ref=${ref} className=${className} aria-label=${title} onClose=${onClose} onCancel=${(e) => { e.preventDefault(); onClose(); }}
+    onClick=${(e) => { if (dismissable && e.target === ref.current) onClose(); }}>
+    <div className="px-5 pt-4" style=${{ paddingBottom: 'calc(1.25rem + var(--lip) + env(safe-area-inset-bottom))' }}>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="min-w-0 truncate text-xl font-bold tracking-tight">${title}</h2>
+        <button type="button" onClick=${onClose} aria-label=${L.close} className=${PRESS + ' grid h-11 w-11 shrink-0 place-items-center rounded-full bg-field text-muted'}><${Icon} name="X" /></button>
+      </div>
+      ${children}
+    </div></dialog>`;
+}
+
+const FIELD = 'block h-12 w-full min-w-0 rounded-xl border border-line bg-card px-3.5 text-ink';
+function Field({ label, error, hint, children }) {
+  return html`<label className="block min-w-0"><span className="mb-1.5 block text-sm font-medium text-muted">${label}</span>
+    ${children}
+    ${error ? html`<span role="alert" className="mt-1.5 block text-sm text-red-700 dark:text-red-300">${error}</span>`
+      : hint && html`<span className="mt-1.5 block text-sm text-muted">${hint}</span>`}</label>`;
+}
+
+function Segmented({ label, value, options, onChange }) {
+  const keys = Object.keys(options);
+  return html`<div role="group" aria-label=${label}><span className="mb-1.5 block text-sm font-medium text-muted">${label}</span>
+    <div className="rounded-xl bg-field p-1"><div className="relative grid" style=${{ gridTemplateColumns: `repeat(${keys.length}, minmax(0, 1fr))` }}>
+      <span aria-hidden="true" className="slide absolute inset-y-0 left-0 rounded-lg bg-card shadow-sm dark:bg-[#48484a]"
+        style=${{ width: `${100 / keys.length}%`, transform: `translateX(${keys.indexOf(value) * 100}%)` }} />
+      ${keys.map((k) => html`<button type="button" key=${k} aria-pressed=${value === k} onClick=${() => onChange(k)}
+        className=${`${PRESS} relative min-h-[44px] rounded-lg px-1 text-[15px] font-medium ${value === k ? 'text-ink' : 'text-muted'}`}>${options[k]}</button>`)}
+    </div></div></div>`;
+}
+
+function Empty({ icon, title, text, children }) {
+  return html`<div className=${`${CARD} px-6 py-12 text-center`}>
+    <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-field text-muted"><${Icon} name=${icon} size=${26} /></div>
+    <h2 className="text-lg font-semibold">${title}</h2>
+    <p className="mx-auto mb-5 mt-1.5 max-w-xs text-[15px] text-muted">${text}</p>${children}</div>`;
+}
+
+function Tile({ name, small }) {
+  const color = brandColor(name);
+  return html`<span aria-hidden="true" className=${`grid shrink-0 place-items-center rounded-xl shadow-[inset_0_0_0_1px_rgba(255,255,255,.16)] ${small ? 'h-9 w-9' : 'h-11 w-11'}`}
+    style=${{ background: `linear-gradient(160deg, rgba(255,255,255,.16), transparent) ${color}`, color: inkOn(color) }}><${Icon} name=${brandIcon(name)} size=${small ? 18 : 22} /></span>`;
+}
+
+// Переключатель языка: виден код, в списке — код и название. Настоящий select прозрачно лежит поверх
+function LangSelect({ value, onChange }) {
+  return html`<label className="press relative grid h-11 min-w-[44px] place-items-center rounded-full bg-field px-3 text-[13px] font-semibold text-ink focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+    <span aria-hidden="true">${value.toUpperCase()}</span>
+    <select aria-label=${L.language} value=${value} onChange=${(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0">
+      ${Object.entries(LANGS).map(([k, l]) => html`<option key=${k} value=${k}>${k.toUpperCase()} · ${l.name}</option>`)}</select></label>`;
+}
+
+/* ───────── Кошельки ───────── */
+
+const approxMoney = (approx, currency) => (v, like) => (approx ? '≈\u00a0' : '') + fmtMoney(v, currency, like);
+
+const fmtFullDate = (iso) => new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(utc(iso)));
+
+// Срок, на который хватит денег: от месяца — в месяцах с шагом в половину, меньше — в днях
+function runway(f, today) {
+  if (!f.shortage) return { unit: 'all', value: 0, format: () => L.fiveYears, note: L.atLeastFive };
+  const { date } = f.shortage, days = Math.max(0, daysBetween(today, date)), until = L.until(fmtFullDate(date));
+  if (date < addMonths(today, 1)) return { unit: 'days', value: days, format: L.days, note: until };
+  const halves = Math.max(2, Math.round(days / (365.25 / 12) * 2));
+  return { unit: 'months', value: halves, format: (v) => L.months(fmtNumber(v / 2)), note: `${L.days(days)} · ${until}` };
+}
+
+// Крупный ответ на главный вопрос: на сколько хватит денег
+function Runway({ f, today, fit, ms, chars, className = 'metal', noteClass = 'text-[15px] text-muted' }) {
+  const r = runway(f, today);
+  return html`<div className="cq"><${Num} key=${r.unit} value=${r.value} format=${r.format} ms=${ms} fit=${fit} chars=${chars} className=${'block whitespace-nowrap font-bold leading-[1.1] tracking-tight ' + className} />
+    <div className=${noteClass}>${r.note}</div></div>`;
+}
+
+// covered — от карты в стопке видна только шапка, поэтому баланс показывается в ней
+function WalletCard({ wallet, f, open, covered, onToggle }) {
+  const [stage, card] = useTilt(open);
+  const balance = fmtMoney(toCents(wallet.balance), wallet.currency), n = f.linked.length;
+  return html`<button ref=${stage} type="button" onClick=${onToggle} aria-expanded=${open} aria-label=${L.walletAria(wallet.name, balance)}
+    className=${`${PRESS} group stage mx-auto block w-full max-w-[440px] rounded-[22px] text-left`}>
+    <div className="lift [@media(hover:hover)]:motion-safe:group-hover:-translate-y-1.5"><div ref=${card} className="tilt"><div className="wcard flex h-44 flex-col px-5 pb-4" style=${swatch(wallet.color)}>
+      <span className="glare" aria-hidden="true" />
+      <div className="flex h-16 shrink-0 items-center gap-2.5"><${Icon} name=${WALLET_TYPES[wallet.type].icon} size=${24} />
+        <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">${wallet.name}</span>
+        ${covered && html`<span className="shrink-0 text-xl font-bold tracking-tight">${balance}</span>`}</div>
+      <div className="float cq mt-auto">
+        <div className="whitespace-nowrap font-bold leading-[1.1] tracking-tight" style=${{ fontSize: `min(40px, ${(150 / Math.max(balance.length, 1)).toFixed(2)}cqw)` }}>${balance}</div>
+        <div className="mt-1 text-[13px] text-white/90">${L.subsCount(n)}</div></div>
+    </div></div></div></button>`;
+}
+
+function WhatIf({ wallet, f, subs, rates, today, onTopUp }) {
+  const [picked, setPicked] = useState(0);
+  const { max, step } = useMemo(() => topUpScale(f, wallet.currency, today), [f, wallet.currency, today]);
+  const sum = Math.min(picked, max);
+  const g = useMemo(() => sum ? forecastWallet({ ...wallet, balance: (toCents(wallet.balance) + toCents(sum)) / 100 }, subs, rates, today) : f, [sum, wallet, f, subs, rates, today]);
+  const gain = f.shortage && g.shortage ? daysBetween(f.shortage.date, g.shortage.date) : 0;
+  const money = (c) => fmtMoney(c, wallet.currency);
+  return html`<section className=${CARD + ' p-5'}>
+    <h2 className="text-lg font-semibold tracking-tight">${L.whatIf}</h2>
+    <div className="cq mt-3"><${Num} value=${toCents(sum)} ms=${0} fit=${56} chars=${money(toCents(max)).length + 1} format=${(v, like) => '+' + fmtMoney(v, wallet.currency, like)} className="metal block whitespace-nowrap font-bold leading-[1.1] tracking-tight" /></div>
+    <input type="range" className="range mt-2" min="0" max=${max} step=${step} value=${sum} aria-label=${L.topUpSum} aria-valuetext=${money(toCents(sum))}
+      style=${{ '--p': `calc(15px + ${sum / max} * (100% - 30px))` }} onChange=${(e) => setPicked(Number(e.target.value))} />
+    <div className="flex justify-between text-xs text-muted"><span>${money(0)}</span><span>${money(toCents(max))}</span></div>
+    <div className=${'reveal grid-cols-1 ' + (sum ? 'open' : '')} inert=${sum ? undefined : ''}><div>
+      <div className="pt-5"><div className="mb-1 text-sm text-muted">${L.coversWithTopUp}</div><${Runway} f=${g} today=${today} fit=${48} ms=${0} chars=${12} />
+        <div className="mt-1 flex justify-between gap-3 text-sm"><span className="text-muted">${g.shortage ? L.charges(g.covered) : ''}</span>
+          <span className="min-h-[20px] font-medium text-green-700 dark:text-green-400">${gain > 0 ? '+' + L.days(gain) : ''}</span></div></div></div></div>
+    <${Button} icon="Plus" className="mt-4 w-full" disabled=${!sum} onClick=${() => { onTopUp(wallet.id, sum); setPicked(0); }}>${sum ? L.recordTopUpSum(money(toCents(sum))) : L.recordTopUp}<//>
+  </section>`;
+}
+
+// Фраза «не хватит … на …»: порядок слов задаёт словарь, сумма выделена
+const shortText = (shortage, sum, late, today) => (late ? L.lateShort(sum, shortage.sub.name) : L.willShort(fmtDate(shortage.date, today), sum, shortage.sub.name));
+
+// Всё, что раскрывается под картой
+function WalletPanel({ wallet, f, state, today, open, onTopUp, onDelete, onShowAll }) {
+  const money = (c) => fmtMoney(c, wallet.currency), about = f.approx ? '≈\u00a0' : '';
+  const late = f.shortage && f.shortage.date <= today;
+  const linked = [...f.linked].sort((a, b) => a.nextDate < b.nextDate ? -1 : 1);
+  const only = state.wallets.length < 2, lastId = 'last-' + wallet.id;
+  return html`<div className="px-4 pt-3">
+    <div className="mx-auto grid max-w-[440px] grid-cols-2 gap-2">
+      <${Button} kind="soft" icon="Pencil" className="!px-2.5" onClick=${() => open({ type: 'walletDetail', id: wallet.id })}>${L.topUpEdit}<//>
+      <${Button} kind="danger" icon="Trash2" className="!px-2.5 disabled:pointer-events-none disabled:opacity-40" disabled=${only} aria-describedby=${only ? lastId : undefined} onClick=${() => onDelete(wallet.id)}>${L.deleteWallet}<//></div>
+    ${only && html`<p id=${lastId} className="mt-2 text-center text-sm text-muted">${L.lastWallet}</p>`}
+    <div className="mt-2 flex justify-center"><${Button} kind="soft" icon="Layers" onClick=${onShowAll}>${L.showAllCards}<//></div>
+    ${linked.length === 0 ? html`<section className=${CARD + ' mt-4 px-6 py-8 text-center'}><h2 className="text-lg font-semibold">${L.noSubsOnWallet}</h2>
+      <p className="mx-auto mb-5 mt-1.5 max-w-xs text-[15px] text-muted">${L.linkSubHint}</p>
+      <${Button} icon="Plus" onClick=${() => open({ type: 'sub', walletId: wallet.id })}>${L.addSub}<//></section>` : html`
+    <section className="py-8 text-center">
+      <h2 className="mb-2 text-[17px] font-semibold">${L.lastsFor}</h2>
+      <${Runway} f=${f} today=${today} fit=${96} noteClass="mt-2 text-[15px] text-muted" />
+      <p className="mx-auto mt-3 max-w-sm text-[17px] leading-snug">${!f.shortage ? L.enough : shortText(f.shortage, html`<b key="sum" className="font-semibold">${about}${money(f.shortage.missing)}</b>`, late, today)}</p>
+      ${f.shortage && html`<${Button} kind="soft" icon="CalendarPlus" className="mt-5" onClick=${() => download('top-up.ics', 'text/calendar', buildIcs([topUpEvent(wallet, f, today)]))}>${L.remindTopUp}<//>`}
+    </section>
+    <div className="grid grid-cols-2 gap-3 sm:gap-4">
+      <${Stat} label=${L.spend30} value=${f.next30} format=${approxMoney(f.approx, wallet.currency)} />
+      <${Stat} label=${L.short30} value=${f.topUp30} format=${approxMoney(f.approx && f.topUp30 > 0, wallet.currency)} warn=${f.topUp30 > 0} />
+    </div>
+    <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:mt-4 sm:grid-cols-2 sm:gap-4">
+      <${WhatIf} wallet=${wallet} f=${f} subs=${state.subs} rates=${state.settings.rates} today=${today} onTopUp=${onTopUp} />
+      <section className=${CARD + ' px-5 pb-2 pt-5'}><h2 className="text-lg font-semibold tracking-tight">${L.subsOnWallet}</h2>
+        <ul className="mt-1 divide-y divide-line">${linked.map((s) => html`<li key=${s.id}>
+          <button type="button" onClick=${() => open({ type: 'sub', id: s.id })} className=${PRESS + ' flex min-h-[44px] w-full items-center gap-3 py-2.5 text-left'}><${Tile} name=${s.name} small />
+            <span className="min-w-0 flex-1"><span className="block truncate font-medium">${s.name}</span><span className="block text-sm text-muted">${s.cycle === 'trial' ? L.trialUntil(fmtDate(s.nextDate, today)) : fmtDate(s.nextDate, today)}</span></span>
+            <span className="shrink-0 font-medium">${fmtMoney(toCents(s.amount), s.currency)}</span></button></li>`)}</ul>
+      </section>
+      <section className=${CARD + ' p-5 sm:col-span-2'}><h2 className="text-lg font-semibold tracking-tight">${L.upcoming}</h2>
+        <ul className="mt-1 divide-y divide-line">${f.timeline.slice(0, 5).map((c) => html`<li key=${c.sub.id + c.date} className="flex items-center gap-3 py-2.5"><${Tile} name=${c.sub.name} small />
+          <div className="min-w-0 flex-1"><div className="truncate font-medium">${c.sub.name}</div><div className="text-sm text-muted">${fmtDate(c.date, today)}</div></div>
+          <div className="shrink-0 text-right"><div className="font-medium">−${money(c.cents)}</div>
+            <div className=${'text-xs ' + (c.left < 0 ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted')}>${c.left < 0 ? L.wontHave(money(-c.left)) : L.willRemain(money(c.left))}</div></div></li>`)}</ul>
+        ${f.timeline.length > 5 && html`<${Button} kind="soft" className="mt-3 w-full" onClick=${() => open({ type: 'walletDetail', id: wallet.id })}>${L.showMore}<//>`}
+      </section>
+    </div>`}
+  </div>`;
+}
+
+function WalletsTab({ state, forecasts, today, open, onPick, onTopUp, onDelete, onDemo }) {
+  const ref = useFlip();
+  const [openId, setOpenId] = useState(null); // null — все карты сложены в стопку
+  const solo = state.wallets.some((w) => w.id === openId) ? openId : null; // удалённый кошелёк не считается раскрытым
+  const count = useRef(state.wallets.length);
+  // Новый кошелёк иначе остался бы скрытым за раскрытым
+  useEffect(() => {
+    if (state.wallets.length > count.current) setOpenId(null);
+    count.current = state.wallets.length;
+  }, [state.wallets.length]);
+  const seen = useRef(new Set()); // панель остаётся в DOM после закрытия, чтобы свернуться плавно
+  if (openId) seen.current.add(openId);
+  useEffect(() => {
+    if (!openId) return;
+    // Ждём, пока карты разъедутся, и подводим раскрытую под шапку
+    const t = setTimeout(() => {
+      const el = ref.current.querySelector('[aria-expanded="true"]');
+      if (el) el.closest('li').scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }, 430);
+    return () => clearTimeout(t);
+  }, [openId]);
+  if (!state.wallets.length) return html`<div ref=${ref} className="relative"><div data-flip="empty"><${Empty} icon="Wallet" title=${L.firstWallet}
+    text=${L.firstWalletText(fmtMoney(1500, 'EUR'))}>
+    <div className="flex flex-col items-center gap-3"><${Button} icon="Plus" onClick=${() => open({ type: 'wallet' })}>${L.addWallet}<//>
+      ${state.subs.length === 0 && html`<${Button} kind="soft" icon="Sparkles" onClick=${onDemo}>${L.loadDemo}<//>`}</div><//></div></div>`;
+  const toggle = (id) => {
+    if (id === openId) return setOpenId(null);
+    setOpenId(id); onPick(id);
+  };
+  return html`<div ref=${ref} className="relative pt-1 sm:pt-4">
+    <ul className="stack">${state.wallets.filter((w) => !solo || w.id === solo).map((w, i, shown) => {
+      const isOpen = w.id === solo;
+      // Одна карта переезжает наверх через FLIP: переход отступа увёл бы её за край
+      const gap = isOpen ? '!transition-none' : i === 0 ? '' : '-mt-28';
+      return html`<li key=${w.id} data-flip=${w.id} className=${gap}>
+        <${WalletCard} wallet=${w} f=${forecasts[w.id]} open=${isOpen} covered=${i < shown.length - 1} onToggle=${() => toggle(w.id)} />
+        <div className=${'reveal -mx-4 grid-cols-1 ' + (isOpen ? 'open' : '')} inert=${isOpen ? undefined : ''}><div>
+          ${seen.current.has(w.id) && html`<${WalletPanel} wallet=${w} f=${forecasts[w.id]} state=${state} today=${today} open=${open} onTopUp=${onTopUp} onDelete=${onDelete} onShowAll=${() => setOpenId(null)} />`}
+        </div></div>
+      </li>`;
+    })}</ul>
+  </div>`;
+}
+
+function WalletDetail({ wallet, f, today, onClose, open, onTopUp }) {
+  const listRef = useFlip();
+  const [text, setText] = useState('');
+  const [error, setError] = useState(false);
+  const submit = (e) => {
+    e.preventDefault();
+    const n = parseAmount(text);
+    if (!n) return setError(true);
+    onTopUp(wallet.id, n); setText(''); setError(false);
+  };
+  const shown = f.timeline.slice(0, 12);
+  if (f.shortage && f.timeline.length > 12) shown.push(f.timeline[f.timeline.length - 1]);
+  const money = (c) => fmtMoney(c, wallet.currency);
+  return html`<${Sheet} title=${wallet.name} onClose=${onClose} dismissable>
+    <div className="pass p-5" style=${glow(wallet.color)}>
+      <div className="text-xs opacity-75">${L.balance}</div>
+      <div className="cq"><${Num} value=${toCents(wallet.balance)} format=${(v, like) => fmtMoney(v, wallet.currency, like)} fit=${48} className="metal block whitespace-nowrap font-bold leading-[1.1] tracking-tight" /></div></div>
+    <form onSubmit=${submit} className="mt-4 flex items-end gap-2">
+      <div className="min-w-0 flex-1"><${Field} label=${L.topUpLabel(CURRENCIES[wallet.currency])}>
+        <input className=${FIELD} inputMode="decimal" autoComplete="off" placeholder="10" value=${text} onChange=${(e) => { setText(e.target.value); setError(false); }} /><//></div>
+      <${Button} type="submit" icon="Plus" className="h-12">${L.topUp}<//>
+    </form>
+    ${error && html`<p role="alert" className="mt-1.5 text-sm text-red-700 dark:text-red-300">${L.errPositive}</p>`}
+    ${f.linked.length > 0 && f.topUp30 > 0 && html`<p className="mt-3 text-[15px]">${L.need30(html`<b key="sum" className="tabular-nums">${f.approx ? '≈\u00a0' : ''}${money(f.topUp30)}</b>`)}</p>`}
+
+    <h3 className="mb-2 mt-6 text-lg font-semibold">${L.upcoming}</h3>
+    ${shown.length === 0 && html`<p className="rounded-2xl bg-card p-4 text-[15px] text-muted">${L.noLinked}</p>`}
+      <ul ref=${listRef} className="relative divide-y divide-line rounded-2xl bg-card px-4">${shown.map((c) => html`
+        <li key=${c.sub.id + c.date} data-flip=${c.sub.id + c.date} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><div className="truncate font-medium">${c.sub.name}</div>
+          <div className="text-sm text-muted">${fmtDate(c.date, today)}</div></div>
+          <div className="shrink-0 text-right"><div className="font-medium">−${money(c.cents)}</div>
+            <div className=${'text-sm ' + (c.left < 0 ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted')}>${c.left < 0 ? L.wontHave(money(-c.left)) : L.willRemain(money(c.left))}</div></div></li>`)}</ul>
+    <${Button} kind="soft" icon="Pencil" className="mt-5 w-full" onClick=${() => open({ type: 'wallet', id: wallet.id })}>${L.editWallet}<//>
+  <//>`;
+}
+
+function WalletForm({ wallet: initial, isLast, onClose, onSave, onDelete }) {
+  const [wallet] = useState(initial); // не меняется, пока шторка закрывается
+  const [only] = useState(isLast); // тоже: иначе кнопка мигает неактивной, пока шторка уезжает
+  const [v, setV] = useState(() => wallet ? { ...wallet, balance: numText(wallet.balance) }
+    : { type: 'apple', name: L.walletTypes.apple, balance: '', currency: 'EUR', color: 'graphite' });
+  const [errors, setErrors] = useState({});
+  const set = (patch) => setV((p) => ({ ...p, ...patch }));
+  const setType = (type) => {
+    const old = WALLET_TYPES[v.type], next = WALLET_TYPES[type];
+    set({ type, name: !v.name.trim() || v.name === L.walletTypes[v.type] ? L.walletTypes[type] : v.name, color: v.color === old.color ? next.color : v.color });
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const balance = parseAmount(v.balance), err = {};
+    if (!v.name.trim()) err.name = true;
+    if (balance === null) err.balance = true;
+    setErrors(err);
+    if (Object.keys(err).length) return;
+    const name = v.name.trim();
+    // Название и тип не трогали — признак прежний; иначе своим считается всё, кроме стандартного на текущем языке
+    const custom = wallet && name === wallet.name && v.type === wallet.type ? wallet.custom : name !== L.walletTypes[v.type];
+    onSave({ ...v, name, custom, balance });
+  };
+  return html`<${Sheet} title=${wallet ? L.wallet : L.newWallet} onClose=${onClose}><form onSubmit=${submit} noValidate className="space-y-4">
+    <${Field} label=${L.type}><select className=${FIELD} value=${v.type} onChange=${(e) => setType(e.target.value)}>
+      ${Object.entries(WALLET_TYPES).map(([k, t]) => html`<option key=${k} value=${k}>${L.walletTypes[k]}</option>`)}</select><//>
+    <${Field} label=${L.name} error=${errors.name && L.errName}><input className=${FIELD} maxLength="60" autoComplete="off" value=${v.name} onChange=${(e) => set({ name: e.target.value })} /><//>
+    <${Field} label=${L.currentBalance} error=${errors.balance && L.errBalance('15', numText('15.50'))}><input className=${FIELD} inputMode="decimal" autoComplete="off" placeholder="15" value=${v.balance} onChange=${(e) => set({ balance: e.target.value })} /><//>
+    <${Segmented} label=${L.currency} value=${v.currency} options=${CURRENCIES} onChange=${(currency) => set({ currency })} />
+    <div role="group" aria-label=${L.cardColor}><span className="mb-1.5 block text-sm font-medium text-muted">${L.cardColor}</span>
+      <div className="flex justify-between gap-1">${Object.entries(COLORS).map(([k, c]) => html`
+        <button type="button" key=${k} aria-label=${L.colors[k]} aria-pressed=${v.color === k} onClick=${() => set({ color: k })}
+          className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full text-white'} style=${swatch(k)}>${v.color === k && html`<${Icon} name="Check" />`}</button>`)}</div></div>
+    <${Button} type="submit" className="w-full">${wallet ? L.save : L.addWallet}<//>
+    ${wallet && html`<div>
+      <${Button} kind="danger" icon="Trash2" className="w-full disabled:pointer-events-none disabled:opacity-40" disabled=${only} aria-describedby=${only ? 'last-wallet' : undefined} onClick=${() => onDelete(wallet.id)}>${L.deleteWallet}<//>
+      ${only && html`<p id="last-wallet" className="mt-2 text-center text-sm text-muted">${L.lastWallet}</p>`}</div>`}
+  </form><//>`;
+}
+
+/* ───────── Подписки ───────── */
+
+function SubRow({ sub, wallet, today, onEdit, onPaid, onSkip }) {
+  const days = daysBetween(today, sub.nextDate);
+  const soon = days <= SOON_DAYS, late = days < 0;
+  const tone = late ? 'ring-1 ring-red-500/70' : soon ? 'ring-1 ring-[#ff9500]/80' : '';
+  const badge = late ? 'text-red-800 dark:text-red-200' : soon ? 'text-amber-900 dark:text-amber-200' : 'text-muted';
+  const cycle = sub.cycle === 'trial' ? (sub.trialThen === 'year' ? L.thenYearly : L.thenMonthly) : sub.cycle === 'year' ? L.perYearLabel : L.perMonthLabel;
+  // Отсвет цвета бренда у левого края
+  return html`<li data-flip=${sub.id} className=${`press press-card min-w-0 ${CARD} ${tone}`} style=${{ backgroundImage: `radial-gradient(70% 160% at 0 50%, ${brandColor(sub.name)}2e, transparent)` }}>
+    <button type="button" onClick=${onEdit} className="card-hit flex w-full items-center gap-3 rounded-[22px] p-4 text-left">
+      <${Tile} name=${sub.name} />
+      <span className="min-w-0 flex-1"><span className="block truncate font-semibold">${sub.name}</span>
+        <span className=${'block text-sm ' + badge}>${sub.cycle === 'trial' ? L.trialUntil(fmtDate(sub.nextDate, today)) : fmtDate(sub.nextDate, today)}, ${relDay(sub.nextDate, today)}</span>
+        <span className="block truncate text-sm text-muted">${wallet ? wallet.name : L.noWallet}</span></span>
+      <span className="shrink-0 text-right"><span className="block font-semibold">${fmtMoney(toCents(sub.amount), sub.currency)}</span>
+        <span className="block text-sm text-muted">${cycle}</span></span>
+    </button>
+    ${days <= 0 && html`<div className="flex flex-wrap gap-2 px-4 pb-4">
+      <${Button} icon="Check" className="flex-1" onClick=${onPaid}>${L.paid}<//>
+      <${Button} kind="soft" icon="SkipForward" className="flex-1" onClick=${onSkip}>${L.skip}<//></div>`}
+  </li>`;
+}
+
+function SubsTab({ state, today, open, onPaid, onSkip, onDemo }) {
+  const ref = useFlip();
+  if (!state.subs.length) return html`<div ref=${ref} className="relative"><div data-flip="empty"><${Empty} icon="Repeat" title=${L.noSubs} text=${L.noSubsText}>
+    <div className="flex flex-col items-center gap-3"><${Button} icon="Plus" onClick=${() => open({ type: 'sub' })}>${L.addSub}<//>
+      ${state.wallets.length === 0 && html`<${Button} kind="soft" icon="Sparkles" onClick=${onDemo}>${L.loadDemo}<//>`}</div><//></div></div>`;
+  const sorted = [...state.subs].sort((a, b) => a.nextDate < b.nextDate ? -1 : a.nextDate > b.nextDate ? 1 : a.name.localeCompare(b.name, LOCALE));
+  const limit = addDays(today, SOON_DAYS);
+  const groups = [[L.soon, sorted.filter((s) => s.nextDate <= limit)], [L.later, sorted.filter((s) => s.nextDate > limit)]];
+  return html`<div ref=${ref} className="relative space-y-6">${groups.filter(([, l]) => l.length).map(([title, l]) => html`
+    <section key=${title}><h2 data-flip=${title} className="mb-2 px-1 text-lg font-semibold">${title} <span className="font-normal text-muted">${l.length}</span></h2>
+      <ul className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">${l.map((s) => html`<${SubRow} key=${s.id} sub=${s} today=${today}
+        wallet=${state.wallets.find((w) => w.id === s.walletId)} onEdit=${() => open({ type: 'sub', id: s.id })}
+        onPaid=${() => onPaid(s.id)} onSkip=${() => onSkip(s.id)} />`)}</ul></section>`)}
+    <section data-flip="calendar" className=${CARD + ' p-5 text-center'}><h2 className="text-lg font-semibold tracking-tight">${L.calendarTitle}</h2>
+      <p className="mx-auto mb-4 mt-1 max-w-sm text-[15px] text-muted">${L.calendarText}</p>
+      <${Button} kind="soft" icon="CalendarPlus" onClick=${() => download('subscriptions.ics', 'text/calendar', buildIcs(subEvents(sorted, state.wallets)))}>${L.addToCalendar}<//></section></div>`;
+}
+
+function SubForm({ sub: initial, walletId, wallets, today, onClose, onSave, onDelete }) {
+  const [sub] = useState(initial); // не меняется, пока шторка закрывается
+  const [v, setV] = useState(() => sub ? { ...sub, amount: numText(sub.amount), walletId: sub.walletId || '' }
+    : { name: '', amount: '', currency: 'EUR', cycle: 'month', trialThen: 'month', walletId: '',
+      ...wallets.filter((w) => w.id === walletId).map((w) => ({ walletId: w.id, currency: w.currency }))[0] });
+  const [format] = useState(dateFormat); // не меняется, пока открыта форма: иначе введённую дату можно прочитать наоборот
+  const placeholder = format.order.map((k) => L.dateLetters[k]).join(format.sep);
+  const [dateText, setDateText] = useState(() => sub ? isoToText(sub.nextDate, format) : '');
+  const [errors, setErrors] = useState({});
+  const set = (patch) => setV((p) => ({ ...p, ...patch }));
+  const dateError = (nextDate) => setErrors((p) => ({ ...p, nextDate }));
+  const pickDate = (text) => { setDateText(text); dateError(undefined); };
+  const typeDate = (e) => {
+    const el = e.target, raw = el.value, caret = el.selectionStart;
+    const deleting = (e.nativeEvent.inputType || '').startsWith('delete');
+    // Правку в середине не переформатируем, чтобы цифры не переезжали между днём, месяцем и годом
+    const atEnd = caret === raw.length;
+    const { sep, lens, order } = format;
+    const next = atEnd ? maskDate(raw, deleting, format) : raw.replace(/[./-]/g, sep).split('').filter((c) => c === sep || /\d/.test(c)).join('').slice(0, 10);
+    const parts = next.split(sep);
+    const day = parts[order.indexOf('d')] || '', month = parts[order.indexOf('m')] || '';
+    if (day === '00' || Number(day) > 31) return dateError('errDay');
+    if (month === '00' || Number(month) > 12) return dateError('errMonth');
+    pickDate(next);
+    // Часть даты дописана в середине — переходим к следующей
+    const head = next.slice(0, caret).split(sep);
+    if (!atEnd && !deleting && next === raw && next[caret] === sep && head.length < 3 && head[head.length - 1].length === lens[head.length - 1]) {
+      const end = next.indexOf(sep, caret + 1);
+      el.setSelectionRange(caret + 1, end < 0 ? next.length : end);
+    }
+  };
+  const blurDate = () => {
+    if (!dateText) return;
+    const iso = textToIso(dateText, format);
+    if (iso) pickDate(isoToText(iso, format)); else dateError('errBadDate');
+  };
+  const pickPreset = (name, price) => {
+    set({ name, amount: numText(price), currency: 'USD', cycle: 'month' });
+    setErrors((p) => ({ ...p, name: undefined, amount: undefined }));
+  };
+  const chips = [[L.in3, addDays(today, 3)], [L.in7, addDays(today, 7)], [L.in1m, addMonths(today, 1)]];
+  const submit = (e) => {
+    e.preventDefault();
+    const amount = parseAmount(v.amount), err = {}, nextDate = textToIso(dateText, format), dateChanged = !sub || sub.nextDate !== nextDate;
+    if (nextDate) setDateText(isoToText(nextDate, format));
+    if (!v.name.trim()) err.name = true;
+    if (!amount) err.amount = true;
+    if (!nextDate) err.nextDate = dateText ? 'errBadDate' : 'errNoDate';
+    else if (dateChanged && nextDate < today) err.nextDate = 'errPastDate';
+    setErrors(err);
+    if (Object.keys(err).length) return;
+    onSave({ ...v, name: v.name.trim(), amount, nextDate, walletId: v.walletId || null });
+  };
+  return html`<${Sheet} title=${sub ? L.subscription : L.newSub} onClose=${onClose}><form onSubmit=${submit} noValidate className="space-y-4">
+    ${!sub && html`<div role="group" aria-label=${L.popular} className="-mx-5 flex gap-2 overflow-x-auto overscroll-x-contain px-5 py-1 [scrollbar-width:thin]">
+      ${PRESETS.map(([name, price]) => html`<button type="button" key=${name} aria-pressed=${v.name === name} onClick=${() => pickPreset(name, price)}
+        className=${`${PRESS} inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full py-1.5 pl-1.5 pr-4 text-[15px] font-medium ${v.name === name ? 'bg-[#0071e3] text-white' : 'bg-field text-ink'}`}>
+        <${Tile} name=${name} small />${name}</button>`)}</div>`}
+    <${Field} label=${L.name} error=${errors.name && L.errName}><span className="flex items-center gap-2.5"><${Tile} name=${v.name} /><input className=${FIELD} maxLength="60" autoComplete="off" placeholder="iCloud+" value=${v.name} onChange=${(e) => set({ name: e.target.value })} /></span><//>
+    <${Field} label=${v.cycle === 'trial' ? L.amountAfterTrial : L.amount} error=${errors.amount && L.errPositive}><input className=${FIELD} inputMode="decimal" autoComplete="off" placeholder=${numText(2.99)} value=${v.amount} onChange=${(e) => set({ amount: e.target.value })} /><//>
+    <${Segmented} label=${L.currency} value=${v.currency} options=${CURRENCIES} onChange=${(currency) => set({ currency })} />
+    <${Segmented} label=${L.cycle} value=${v.cycle} options=${L.cycles} onChange=${(cycle) => set({ cycle })} />
+    <div className=${'reveal !mt-0 ' + (v.cycle === 'trial' ? 'open' : '')} inert=${v.cycle === 'trial' ? undefined : ''}><div><div className="pt-4"><${Segmented} label=${L.afterTrial} value=${v.trialThen} options=${{ month: L.everyMonth, year: L.everyYear }} onChange=${(trialThen) => set({ trialThen })} /></div></div></div>
+    <div><${Field} label=${v.cycle === 'trial' ? L.trialEnd : L.nextDate} error=${errors.nextDate && (errors.nextDate === 'errBadDate' ? L.errBadDate(placeholder) : L[errors.nextDate])}>
+      <input className=${FIELD} inputMode="numeric" enterKeyHint="done" autoComplete="off" placeholder=${placeholder} value=${dateText} onChange=${typeDate} onBlur=${blurDate} /><//>
+      <div role="group" aria-label=${L.quickDate} className="mt-2 grid grid-cols-3 gap-2">${chips.map(([label, iso]) => {
+        const on = textToIso(dateText, format) === iso;
+        // preventDefault: поле не теряет фокус, и ошибка под ним не сдвигает кнопку из-под пальца
+        return html`<button type="button" key=${label} aria-pressed=${on} onMouseDown=${(e) => e.preventDefault()} onClick=${() => pickDate(isoToText(iso, format))}
+          className=${`${PRESS} min-h-[44px] rounded-xl px-1 text-[13px] font-semibold leading-tight ${on ? 'bg-[#0071e3] text-white' : 'bg-field text-ink'}`}>${label}</button>`;
+      })}</div></div>
+    <${Field} label=${L.wallet} hint=${wallets.length ? null : L.walletLater}>
+      <select className=${FIELD} value=${v.walletId} onChange=${(e) => set({ walletId: e.target.value })}>
+        <option value="">${L.noWallet}</option>
+        ${wallets.map((w) => html`<option key=${w.id} value=${w.id}>${w.name}, ${fmtMoney(toCents(w.balance), w.currency)}</option>`)}</select><//>
+    <${Button} type="submit" className="w-full">${sub ? L.save : L.addSub}<//>
+    ${sub && html`<${Button} kind="danger" icon="Trash2" className="w-full" onClick=${() => onDelete(sub.id)}>${L.deleteSub}<//>`}
+  </form><//>`;
+}
+
+/* ───────── Аналитика ───────── */
+
+function Stat({ label, value, format, note, warn }) {
+  return html`<div className=${CARD + ' min-w-0 p-4 sm:p-5'}><div className="text-sm text-muted">${label}</div>
+    <div className="cq mt-1"><${Num} value=${value} format=${format} fit=${40} className=${'block whitespace-nowrap font-bold leading-tight tracking-tight ' + (warn ? 'text-red-700 dark:text-red-400' : 'metal')} /></div>
+    ${note && html`<div className="mt-1 text-sm text-muted">${note}</div>`}</div>`;
+}
+
+// Доля подписки в расходах, цвет бренда
+function Bar({ part, color }) {
+  const ref = useRef(null);
+  useEffect(() => whenVisible(ref.current, () => requestAnimationFrame(() => { if (ref.current) ref.current.style.transform = `scaleX(${part})`; })), [part]);
+  return html`<div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-field"><div ref=${ref} className="bar h-full rounded-full" style=${{ background: color, transform: 'scaleX(0)' }} /></div>`;
+}
+
+function AnalyticsTab({ state, today, open }) {
+  const ref = useFlip();
+  const a = useMemo(() => analytics(state, today), [state, today]);
+  const { base, rates } = state.settings;
+  if (!state.subs.length) return html`<div ref=${ref} className="relative"><div data-flip="empty"><${Empty} icon="ChartPie" title=${L.nothingYet} text=${L.nothingYetText}>
+    <${Button} icon="Plus" onClick=${() => open({ type: 'sub' })}>${L.addSub}<//><//></div></div>`;
+  const money = approxMoney(a.approx, base);
+  const active = activeWallet(state);
+  return html`<div ref=${ref} className="relative space-y-6">
+    <section data-flip="total" className="pass p-6 sm:p-8" style=${glow(active ? active.color : 'graphite')}>
+      <h2 className="text-[17px] font-semibold">${L.prepare30}</h2>
+      <div className="cq mt-2"><${Num} value=${a.total30} format=${money} fit=${88} className="metal block whitespace-nowrap font-bold leading-[1.1] tracking-tighter" /></div>
+      <p className="mt-3 text-[15px]">${a.upcoming.length === 0 ? L.noCharges : a.topUp30 > 0
+        ? L.chargesShort(L.charges(a.upcoming.length), money(a.topUp30)) : L.chargesOk(L.charges(a.upcoming.length))}</p>
+    </section>
+    <div data-flip="stats" className="grid grid-cols-2 gap-3 sm:gap-4">
+      <${Stat} label=${L.monthly} value=${a.month} format=${money} note=${L.monthlyNote} />
+      <${Stat} label=${L.yearly} value=${a.year} format=${money} note=${L.yearlyNote} />
+    </div>
+    ${a.trials > 0 && html`<p className="px-1 text-[15px] text-muted">${L.trialsNote(a.trials, money(a.trialMonth))}</p>`}
+    <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
+      ${a.rows.length > 0 && html`<section data-flip="need"><h2 className="mb-2 px-1 text-lg font-semibold">${L.whereMoney}</h2>
+        <ul className=${CARD + ' divide-y divide-line px-4'}>${a.rows.map((r) => html`<li key=${r.id} className="flex items-center justify-between gap-3 py-3">
+          <div className="min-w-0"><div className="truncate font-medium">${r.name || L.noWallet}</div><div className="text-sm text-muted">${L.willCharge(fmtMoney(r.need, r.currency))}</div></div>
+          <div className=${'shrink-0 text-right text-[15px] font-semibold ' + (r.topUp > 0 ? 'text-red-700 dark:text-red-300' : 'text-green-700 dark:text-green-400')}>${r.topUp > 0 ? L.needSum(fmtMoney(r.topUp, r.currency)) : L.covered}</div></li>`)}</ul></section>`}
+      ${a.top.length > 0 && html`<section data-flip="top"><h2 className="mb-2 px-1 text-lg font-semibold">${L.spendBySub}</h2>
+        <ul className=${CARD + ' divide-y divide-line px-4'}>${a.top.map(({ sub, month }) => html`<li key=${sub.id} className="flex items-center gap-3 py-3"><${Tile} name=${sub.name} small />
+          <div className="min-w-0 flex-1"><div className="flex justify-between gap-3"><span className="min-w-0 truncate font-medium">${sub.name}</span>
+            <span className="shrink-0 text-[15px]">${sub.currency === base ? '' : '≈\u00a0'}${fmtMoney(month, base)}<span className="text-muted">${L.perMonth}</span></span></div>
+            <${Bar} part=${a.top[0].month ? month / a.top[0].month : 0} color=${brandColor(sub.name)} /></div></li>`)}</ul></section>`}
+    </div>
+    ${a.approx && html`<button type="button" onClick=${() => open({ type: 'settings' })} className=${PRESS + ' min-h-[44px] px-1 text-left text-sm text-accent'}>${L.rateLine(fmtNumber(rates.EUR), fmtNumber(rates.USD))}</button>`}
+  </div>`;
+}
+
+/* ───────── Настройки ───────── */
+
+function RateInput({ label, value, onChange }) {
+  const [text, setText] = useState(() => numText(value));
+  // При смене языка меняется разделитель дроби
+  useEffect(() => setText(numText(value)), [LOCALE]);
+  const bad = !parseAmount(text);
+  return html`<${Field} label=${label} error=${bad && L.errNumber}><input className=${FIELD} inputMode="decimal" autoComplete="off" value=${text}
+    onChange=${(e) => { setText(e.target.value); const n = parseAmount(e.target.value); if (n) onChange(n); }} /><//>`;
+}
+
+const askTilt = typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission && matchMedia('(pointer: coarse)').matches; // телефоны, где датчик требует разрешения
+
+function Settings({ state, onChange, onLang, onImport, onDemo, onClose }) {
+  const s = state.settings;
+  const [msg, setMsg] = useState(false);
+  const hasData = state.wallets.length + state.subs.length > 0;
+  const [confirmDemo, setConfirmDemo] = useState(false);
+  const [tilt, setTilt] = useState('');
+  const allowTilt = () => DeviceOrientationEvent.requestPermission().then((r) => {
+    if (r === 'granted') dispatchEvent(new Event('tilt-allowed'));
+    setTilt(r === 'granted' ? 'tiltOk' : 'tiltDenied');
+  }, () => setTilt('tiltNone'));
+  const exportFile = () => download(`subpass-${todayISO()}.json`, 'application/json', JSON.stringify(state, null, 2));
+  const importFile = async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const raw = JSON.parse(await file.text());
+      if (!raw || !Array.isArray(raw.wallets) || !Array.isArray(raw.subs)) throw new Error();
+      onImport(normalize({ ...raw, settings: { lang: s.lang, ...raw.settings } })); // в старой копии языка нет — остаётся текущий
+    } catch (_) { setMsg(true); }
+  };
+  return html`<${Sheet} title=${L.settings} onClose=${onClose} dismissable><div className="space-y-5">
+    <${Field} label=${L.language}><select className=${FIELD} value=${s.lang} onChange=${(e) => onLang(e.target.value)}>
+      ${Object.entries(LANGS).map(([k, l]) => html`<option key=${k} value=${k}>${k.toUpperCase()} · ${l.name}</option>`)}</select><//>
+    <${Segmented} label=${L.theme} value=${s.theme} options=${L.themes} onChange=${(theme) => onChange({ theme })} />
+    <${Segmented} label=${L.baseCurrency} value=${s.base} options=${CURRENCIES} onChange=${(base) => onChange({ base })} />
+    <div><div className="grid grid-cols-2 gap-3">
+      <${RateInput} label=${L.eurInRub} value=${s.rates.EUR} onChange=${(EUR) => onChange({ rates: { ...s.rates, EUR } })} />
+      <${RateInput} label=${L.usdInRub} value=${s.rates.USD} onChange=${(USD) => onChange({ rates: { ...s.rates, USD } })} /></div>
+      <p className="mt-2 text-sm text-muted">${L.ratesNote}</p></div>
+    <div><span className="mb-1.5 block text-sm font-medium text-muted">${L.backup}</span>
+      <div className="grid grid-cols-2 gap-3"><${Button} kind="soft" icon="Download" onClick=${exportFile}>${L.exportBtn}<//>
+        <label className="press active:scale-[0.96] inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-field px-4 text-[15px] font-semibold focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+          <${Icon} name="Upload" size=${18} />${L.importBtn}<input type="file" accept="application/json,.json" className="sr-only" onChange=${importFile} /></label></div>
+      ${msg && html`<p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">${L.badFile}</p>`}
+      <p className="mt-2 text-sm text-muted">${L.dataNote}</p></div>
+    <div><span className="mb-1.5 block text-sm font-medium text-muted">${L.demo}</span>
+      ${confirmDemo ? html`<p className="mb-2 text-[15px]">${L.demoWarn}</p>
+        <div className="grid grid-cols-2 gap-3"><${Button} kind="danger" onClick=${onDemo}>${L.replace}<//><${Button} kind="soft" onClick=${() => setConfirmDemo(false)}>${L.cancel}<//></div>`
+      : html`<${Button} kind="soft" icon="Sparkles" className="w-full" onClick=${() => hasData ? setConfirmDemo(true) : onDemo()}>${L.loadDemo}<//>`}</div>
+    ${askTilt && html`<div><${Button} kind="soft" icon="Smartphone" className="w-full" onClick=${allowTilt}>${L.tiltBtn}<//>
+      ${tilt && html`<p role="status" className="mt-2 text-sm text-muted">${L[tilt]}</p>`}</div>`}
+  </div><//>`;
+}
+
+/* ───────── Приложение ───────── */
+
+function Toast({ toast, onUndo }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => { const el = ref.current; return () => ghost(el, el.getBoundingClientRect(), 'translateY(16px) scale(.95)', 20); }, []);
+  return html`<div ref=${ref} className="toast-in pointer-events-auto mb-3 flex items-center gap-3 rounded-2xl bg-[#2c2c2e] py-2 pl-4 pr-2 text-[15px] text-white shadow-lg dark:bg-[#3a3a3c]">
+    <span className="min-w-0 flex-1 break-words py-1.5">${toast.text()}</span>
+    ${toast.undo && html`<button type="button" onClick=${onUndo} className=${PRESS + ' min-h-[44px] shrink-0 px-2 font-semibold text-[#7dbbff]'}>${L.undo}</button>`}</div>`;
+}
+
+const THEME_ICONS = { light: 'Sun', dark: 'Moon' };
+const TABS = [
+  { id: 'wallets', icon: 'Wallet', add: 'wallet' },
+  { id: 'subs', icon: 'Repeat', add: 'sub' },
+  { id: 'analytics', icon: 'ChartPie' },
+];
+
+function App() {
+  const [state, setState] = useState(loadState);
+  const [tab, setTab] = useState('wallets');
+  const [switched, setSwitched] = useState(false); // при первом показе вкладка не анимируется
+  const pageRef = useRef(null);
+  const [sheet, setSheet] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [today, setToday] = useState(todayISO);
+  const [saveError, setSaveError] = useState(false);
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const { wallets, subs, settings } = state;
+  setLocale(settings.lang);
+
+  useLayoutEffect(() => {
+    document.documentElement.lang = LOCALE;
+    document.title = L.appTitle;
+    document.querySelector('meta[name="apple-mobile-web-app-title"]').content = L.appShort;
+  }, [settings.lang]);
+
+  // Пишем только изменения. Запись сразу при старте опасна: на file:// браузер иногда отдаёт пустое хранилище,
+  // и пустое состояние затёрло бы настоящие данные
+  const stored = useRef(state);
+  useEffect(() => {
+    if (state === stored.current) return;
+    stored.current = state;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); setSaveError(false); } catch (e) { setSaveError(true); }
+  }, [state]);
+
+  // Изменения из другой вкладки и смена дня, пока страница открыта
+  useEffect(() => {
+    const onStorage = (e) => { if (e.key === STORAGE_KEY) { setToast(null); stored.current = loadState(); setState(stored.current); } };
+    const tick = () => setToday(todayISO());
+    const timer = setInterval(tick, 60000);
+    addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(timer); removeEventListener('storage', onStorage); document.removeEventListener('visibilitychange', tick); };
+  }, []);
+
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // То, что сейчас на экране: режим «Авто» следует за системой
+  const dark = settings.theme === 'dark' || (settings.theme === 'auto' && systemDark);
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#f5f5f7';
+  }, [dark]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 7000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const forecasts = useMemo(() => Object.fromEntries(wallets.map((w) => [w.id, forecastWallet(w, subs, settings.rates, today)])), [wallets, subs, settings.rates, today]);
+
+  const close = () => leaveSheet(() => setSheet(null));
+  const openSheet = (next) => leaveSheet(() => setSheet(next), true);
+  const switchTab = (id) => {
+    if (id === tab) return;
+    ghost(pageRef.current, pageRef.current.getBoundingClientRect(), 'translateY(-8px)', 0);
+    setSwitched(true); setTab(id); scrollTo(0, 0);
+  };
+  // Обычное изменение сбрасывает «Отменить», чтобы отмена не стёрла более новые правки
+  const commit = (next, message, undoable) => {
+    setToast(message ? { id: uid(), text: message, undo: undoable ? state : null } : null);
+    setState(next);
+  };
+  const upsert = (list, item) => item.id ? list.map((x) => x.id === item.id ? item : x) : [...list, { ...item, id: uid() }];
+
+  // Новый кошелёк сразу становится главной картой
+  const saveWallet = (w) => {
+    const id = w.id || uid(), next = { ...w, id };
+    commit({ ...state, wallets: w.id ? upsert(wallets, next) : [...wallets, next], settings: { ...settings, active: id } });
+    close();
+  };
+  // Не через commit: выбор карты не должен убирать «Отменить»
+  const pickWallet = (id) => setState((p) => ({ ...p, settings: { ...p.settings, active: id } }));
+  const setTheme = (theme) => setState((p) => ({ ...p, settings: { ...p.settings, theme } }));
+  const setLang = (lang) => setState((p) => withLang(p, lang));
+  // Отмена возвращает данные, но не трогает выбранные после действия язык и тему
+  const undo = () => { setState((p) => withLang({ ...toast.undo, settings: { ...toast.undo.settings, theme: p.settings.theme } }, p.settings.lang)); setToast(null); };
+  const loadDemo = () => { commit(demoState(settings, today), () => L.demoLoaded, true); close(); };
+  const saveSub = (s) => { commit({ ...state, subs: upsert(subs, s) }); close(); };
+  const topUp = (id, n) => commit({ ...state, wallets: wallets.map((w) => w.id === id ? { ...w, balance: (toCents(w.balance) + toCents(n)) / 100 } : w) },
+    () => `${L.q(walletName(wallets.find((w) => w.id === id), L))}: +${fmtMoney(toCents(n), wallets.find((w) => w.id === id).currency)}`, true);
+  // Подписки переезжают на другой кошелёк, по возможности в той же валюте. Последний кошелёк не удаляется
+  const deleteWallet = (id) => {
+    const gone = wallets.find((w) => w.id === id), rest = wallets.filter((w) => w.id !== id);
+    if (!gone || !rest.length) return;
+    const heir = rest.find((w) => w.currency === gone.currency) || rest[0];
+    const moved = subs.some((s) => s.walletId === id);
+    commit({ ...state, wallets: rest, subs: subs.map((s) => s.walletId === id ? { ...s, walletId: heir.id } : s),
+      settings: { ...settings, active: active.id === id ? heir.id : settings.active } },
+      () => moved ? L.walletDeletedMoved(walletName(heir, L)) : L.walletDeleted, true);
+    close();
+  };
+  const deleteSub = (id) => { commit({ ...state, subs: subs.filter((s) => s.id !== id) }, () => L.subDeleted, true); close(); };
+
+  const advance = (s) => ({ ...s, nextDate: chargeDate(s, 1), cycle: s.cycle === 'trial' ? s.trialThen : s.cycle });
+  const markPaid = (id) => {
+    const sub = subs.find((s) => s.id === id), wallet = wallets.find((w) => w.id === sub.walletId);
+    let nextWallets = wallets, message = () => L.marked(sub.name);
+    if (wallet) {
+      const cents = convert(toCents(sub.amount), sub.currency, wallet.currency, settings.rates);
+      const left = toCents(wallet.balance) - cents;
+      if (left < 0) return setToast({ id: uid(), text: () => L.notEnough(walletName(wallet, L), fmtMoney(-left, wallet.currency)) });
+      nextWallets = wallets.map((w) => w.id === wallet.id ? { ...w, balance: left / 100 } : w);
+      message = () => L.chargedFrom(sub.name, fmtMoney(cents, wallet.currency), walletName(wallet, L));
+    }
+    commit({ ...state, wallets: nextWallets, subs: subs.map((s) => s.id === id ? advance(s) : s) }, message, true);
+  };
+  const skip = (id) => commit({ ...state, subs: subs.map((s) => s.id === id ? advance(s) : s) }, () => L.skipped, true);
+
+  const active = activeWallet(state), shownTheme = dark ? 'dark' : 'light';
+  const current = TABS.find((t) => t.id === tab);
+  const wallet = sheet && wallets.find((w) => w.id === sheet.id);
+  const sub = sheet && subs.find((s) => s.id === sheet.id);
+  const urgent = subs.filter((s) => s.nextDate <= addDays(today, SOON_DAYS)).length;
+
+  return html`<div className="relative isolate" style=${{ overflowX: 'clip' }}>
+    <div className="scene" aria-hidden="true">${Object.keys(COLORS).map((k) => html`<i key=${k} className=${k === (active ? active.color : 'graphite') ? 'on' : ''} style=${glow(k)} />`)}</div>
+    <header className=${'sticky top-0 z-10 border-b ' + GLASS} style=${{ paddingTop: 'env(safe-area-inset-top)' }}>
+      <div className="mx-auto flex max-w-4xl flex-col-reverse gap-1 px-4 py-2.5 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-3">
+      <h1 key=${tab} className="title-in min-w-0 truncate text-[28px] font-bold leading-tight tracking-tight">${L.tabs[tab]}</h1>
+      <div className="flex shrink-0 justify-end gap-2">
+        <${LangSelect} value=${settings.lang} onChange=${setLang} />
+        <button type="button" aria-label=${dark ? L.toLight : L.toDark} title=${L.themeTitle(L.themes[shownTheme])} onClick=${() => setTheme(dark ? 'light' : 'dark')}
+          className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full bg-field text-ink'}><span key=${shownTheme} className="title-in"><${Icon} name=${THEME_ICONS[shownTheme]} /></span></button>
+        <button type="button" aria-label=${L.settings} onClick=${() => openSheet({ type: 'settings' })} className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full bg-field text-ink'}><${Icon} name="Settings" /></button>
+        ${current.add && html`<button type="button" aria-label=${current.add === 'wallet' ? L.addWallet : L.addSub} onClick=${() => openSheet({ type: current.add, walletId: active && active.id })}
+          className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full bg-[#0071e3] text-white'}><${Icon} name="Plus" size=${22} /></button>`}
+      </div></div>
+    </header>
+    <div className="mx-auto max-w-4xl px-4 pt-5" style=${{ paddingBottom: 'calc(9rem + env(safe-area-inset-bottom))' }}>
+    ${saveError && html`<p role="alert" className="mb-4 rounded-2xl bg-red-600/10 p-4 text-[15px] text-red-800 dark:text-red-200">${L.saveError}</p>`}
+    <main><div key=${tab} ref=${pageRef} className=${switched ? 'tab-in' : ''}>
+      ${tab === 'wallets' && html`<${WalletsTab} state=${state} forecasts=${forecasts} today=${today} open=${openSheet} onPick=${pickWallet} onTopUp=${topUp} onDelete=${deleteWallet} onDemo=${loadDemo} />`}
+      ${tab === 'subs' && html`<${SubsTab} state=${state} today=${today} open=${openSheet} onPaid=${markPaid} onSkip=${skip} onDemo=${loadDemo} />`}
+      ${tab === 'analytics' && html`<${AnalyticsTab} state=${state} today=${today} open=${openSheet} />`}
+    </div></main></div>
+
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md px-4" style=${{ paddingBottom: 'calc(.75rem + env(safe-area-inset-bottom))' }}>
+      <div role="status" aria-live="polite">${toast && html`<${Toast} key=${toast.id} toast=${toast} onUndo=${undo} />`}</div>
+      <nav aria-label=${L.sections} className=${'pointer-events-auto rounded-[24px] border p-1.5 shadow-lg ' + GLASS}><div className="relative grid grid-cols-3">
+        <span aria-hidden="true" className="slide absolute inset-y-0 left-0 w-1/3 rounded-[18px] bg-black/5 dark:bg-white/10" style=${{ transform: `translateX(${TABS.indexOf(current) * 100}%)` }} />
+        ${TABS.map((t) => html`
+        <button type="button" key=${t.id} aria-current=${tab === t.id ? 'page' : undefined} onClick=${() => switchTab(t.id)}
+          className=${`${PRESS} relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] text-xs font-medium ${tab === t.id ? 'text-accent' : 'text-muted'}`}>
+          <${Icon} name=${t.icon} size=${22} /><span className="max-w-full truncate px-0.5">${L.tabs[t.id]}</span>
+          ${t.id === 'subs' && urgent > 0 && html`<span aria-label=${L.soonCount(urgent)} className="absolute left-1/2 top-1 ml-2 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white">${urgent}</span>`}
+        </button>`)}</div></nav>
+    </div>
+
+    ${sheet && sheet.type === 'wallet' && html`<${WalletForm} key=${'w' + sheet.id} wallet=${wallet} isLast=${wallets.length < 2} onClose=${close} onSave=${saveWallet} onDelete=${deleteWallet} />`}
+    ${sheet && sheet.type === 'walletDetail' && wallet && html`<${WalletDetail} key=${'d' + sheet.id} wallet=${wallet} f=${forecasts[wallet.id]} today=${today} onClose=${close} open=${openSheet} onTopUp=${topUp} />`}
+    ${sheet && sheet.type === 'sub' && html`<${SubForm} key=${'s' + sheet.id} sub=${sub} walletId=${sheet.walletId || (active && active.id)} wallets=${wallets} today=${today} onClose=${close} onSave=${saveSub} onDelete=${deleteSub} />`}
+    ${sheet && sheet.type === 'settings' && html`<${Settings} state=${state} onClose=${close} onChange=${(patch) => commit({ ...state, settings: { ...settings, ...patch } })} onLang=${setLang}
+      onDemo=${loadDemo} onImport=${(next) => { commit(next, () => L.imported, true); close(); }} />`}
+  </div>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+})();
+</script>
+</body>
+</html>
