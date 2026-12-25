@@ -22,7 +22,9 @@ Eine Web-App auf einer einzigen Seite für alle, die Abos von einem Prepaid-Guth
 - **„Was wäre, wenn“-Schieberegler.** Probiere einen Aufladebetrag aus, bevor du bezahlst.
 - **Abos.** Abrechnung alle 30 Tage, alle 365 Tage oder mit Testphase; „Abgebucht“ und „Überspringen“ lassen sich rückgängig machen.
 - **Analyse.** Ausgaben pro Monat und Jahr und der Betrag für die nächsten 30 Tage.
-- **Kalendererinnerungen.** Export als `.ics` für den Apple- oder Google-Kalender.
+- **Kalendererinnerungen.** Abos auswählen und als `.ics` für den Apple- oder Google-Kalender exportieren.
+- **Beliebte Dienste.** Vorlagen wie SoundCloud Go+, Apple TV+, Xbox Game Pass, PlayStation Plus, Discord Nitro und Microsoft 365 tragen einen ungefähren US-Preis und den Abrechnungszyklus ein.
+- **Symbol auf dem Home-Bildschirm.** Die Seite zum Home-Bildschirm von iOS oder Android hinzufügen und wie eine App öffnen. Ein erneutes Tippen auf den Tab „Guthaben“ führt zurück zum Kartenstapel.
 - **Drei Währungen.** €, $ und ₽ mit selbst festgelegten Wechselkursen; umgerechnete Beträge sind mit „≈“ markiert.
 - **Fünf Sprachen.** Englisch, Russisch, Spanisch, vereinfachtes Chinesisch und Deutsch, anhand des Browsers erkannt.
 - **Helles und dunkles Design**, zuerst fürs Smartphone gestaltet, ab 320 px.

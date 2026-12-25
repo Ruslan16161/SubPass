@@ -22,7 +22,9 @@ A single-page web app for people who pay for subscriptions from a prepaid balanc
 - **“What if” slider.** Try a top-up amount before you pay it.
 - **Subscriptions.** 30-day, 365-day and trial billing cycles; “Charged” and “Skip” buttons with undo.
 - **Analytics.** Monthly and yearly spending and the money to set aside for the next 30 days.
-- **Calendar reminders.** Export `.ics` files for Apple or Google Calendar.
+- **Calendar reminders.** Choose which subscriptions to include, then export an `.ics` file for Apple or Google Calendar.
+- **Quick presets.** Popular services, including SoundCloud Go+, Apple TV+, Xbox Game Pass, PlayStation Plus, Discord Nitro and Microsoft 365, fill in an approximate US price and billing cycle.
+- **Home screen icon.** Add the page to the iOS or Android home screen and open it like an app. Tap the Wallets tab again to return to the card stack.
 - **Three currencies.** €, $ and ₽ with exchange rates you set yourself; converted amounts are marked “≈”.
 - **Five languages.** English, Russian, Spanish, Simplified Chinese and German, detected from the browser.
 - **Light and dark themes**, mobile-first layout from 320 px.

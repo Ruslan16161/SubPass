@@ -22,7 +22,9 @@ Una aplicación web de una sola página para quienes pagan suscripciones con sal
 - **Control deslizante «¿Y si…?».** Prueba una recarga antes de pagarla.
 - **Suscripciones.** Ciclos de 30 días, 365 días y periodo de prueba; botones «Cobrado» y «Omitir» con opción de deshacer.
 - **Análisis.** Gasto mensual y anual y el dinero a reservar para los próximos 30 días.
-- **Recordatorios en el calendario.** Exporta archivos `.ics` para el Calendario de Apple o Google.
+- **Recordatorios en el calendario.** Elige las suscripciones y exporta un archivo `.ics` para el Calendario de Apple o Google.
+- **Servicios predefinidos.** Los servicios populares, como SoundCloud Go+, Apple TV+, Xbox Game Pass, PlayStation Plus, Discord Nitro y Microsoft 365, rellenan un precio aproximado en EE. UU. y el ciclo de cobro.
+- **Icono en la pantalla de inicio.** Añade la página a la pantalla de inicio de iOS o Android y ábrela como una app. Vuelve a tocar la pestaña Monederos para regresar a la pila de tarjetas.
 - **Tres monedas.** €, $ y ₽ con los tipos de cambio que tú indiques; los importes convertidos llevan «≈».
 - **Cinco idiomas.** Inglés, ruso, español, chino simplificado y alemán, detectados según el navegador.
 - **Temas claro y oscuro**, diseñado primero para móvil desde 320 px.
