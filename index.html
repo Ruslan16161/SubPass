@@ -23,10 +23,8 @@
   if (window.tailwind) tailwind.config = {
     darkMode: 'class',
     theme: { extend: {
-      backdropBlur: { xl: '20px' }, // в Tailwind по умолчанию 24px
       fontFamily: { sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"Segoe UI"', 'Roboto', 'sans-serif'] },
       colors: { page: 'var(--page)', card: 'var(--card)', field: 'var(--field)', line: 'var(--line)', ink: 'var(--ink)', muted: 'var(--muted)', accent: 'var(--accent)' },
-      boxShadow: { glass: 'var(--shadow)' },
     } },
   };
 </script>
@@ -47,18 +45,27 @@
   :root {
     color-scheme: light;
     --page: #f5f5f7; --card: #ffffff; --field: rgba(118,118,128,.13); --line: rgba(60,60,67,.14);
-    --ink: #1d1d1f; --muted: #626268; --accent: #0066cc; --option: #ffffff;
+    --ink: #1d1d1f; --muted: #4b4b52; --accent: #0066cc; --option: #ffffff;
     --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.04), 0 18px 44px -12px rgba(0,0,0,.1);
     --metal: linear-gradient(180deg, #1d1d1f 35%, #55555c);
-    --tint: .3; --glow: .34;
+    --tint: 30%; --glow: .8; --halo: rgba(0,0,0,.07);
+    --lens: rgba(255,255,255,.58); --lens-dense: rgba(255,255,255,.78); --lens-btn: rgba(255,255,255,.58); --lens-pill: rgba(118,118,128,.14); --lens-drop: rgba(255,255,255,.72);
+    --edge: linear-gradient(135deg, rgba(255,255,255,.75), rgba(255,255,255,.08) 50%, rgba(255,255,255,.35));
+    --inner: inset 0 1px 1px rgba(255,255,255,.6), inset 0 -1px 1px rgba(0,0,0,.08);
+    --gloss: linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,0) 50%);
+    --lift: 0 1px 2px rgba(0,0,0,.06), 0 4px 12px -2px rgba(0,0,0,.1);
   }
   .dark {
     color-scheme: dark;
     --page: #000000; --card: rgba(118,118,128,.26); --field: rgba(118,118,128,.26); --line: rgba(235,235,245,.14);
-    --ink: #f5f5f7; --muted: #a1a1a8; --accent: #4da3ff; --option: #2c2c2e;
-    --shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 24px 60px -24px #000;
+    --ink: #f5f5f7; --muted: #bcbcc4; --accent: #8cc6ff; --option: #2c2c2e;
+    --shadow: 0 24px 60px -24px #000;
     --metal: linear-gradient(180deg, #ffffff 30%, #c9c9cf 62%, #96969e);
-    --tint: .5; --glow: .62;
+    --tint: 34%; --glow: .6; --halo: rgba(255,255,255,.07);
+    --lens: rgba(24,24,28,.52); --lens-dense: rgba(24,24,28,.75); --lens-btn: rgba(24,24,28,.52); --lens-pill: rgba(118,118,128,.22); --lens-drop: rgba(255,255,255,.1);
+    --edge: linear-gradient(135deg, rgba(255,255,255,.75), rgba(255,255,255,.08) 38%, rgba(255,255,255,.08) 66%, rgba(255,255,255,.35));
+    --gloss: linear-gradient(rgba(255,255,255,.16), rgba(255,255,255,.03) 50%);
+    --lift: 0 1px 2px rgba(0,0,0,.3), 0 6px 16px -4px rgba(0,0,0,.5);
   }
   option { background: var(--option); color: var(--ink); }
   body { margin: 0; background: var(--page); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -66,12 +73,59 @@
   @property --g1 { syntax: "<color>"; inherits: true; initial-value: transparent; }
   @property --g2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
-  /* Сцена: свечение за картой. Слои лежат стопкой и меняются прозрачностью, без перерисовки градиента */
-  .scene { position: absolute; inset: 0 0 auto; height: 860px; z-index: -1; pointer-events: none; overflow: hidden; }
-  .scene > i { position: absolute; inset: 0; opacity: 0; transition: opacity 900ms ease; background:
-    radial-gradient(min(46vw, 420px) 300px at calc(50% + min(18vw, 150px)) 190px, var(--g1), transparent),
-    radial-gradient(min(60vw, 520px) 340px at calc(50% - min(20vw, 190px)) 330px, var(--g2), transparent); }
-  .scene > i.on { opacity: var(--glow); }
+  /* Сцена: цветные сферы за интерфейсом. Слой закреплён, поэтому при прокрутке стекло проезжает над цветом и преломляет его.
+     Сферы — готовые градиенты без filter: blur. Наборы цветов лежат стопкой и меняются прозрачностью, без перерисовки */
+  .scene { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; overflow: hidden; }
+  .scene > i { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 900ms ease, visibility 900ms; }
+  .scene > i.on { opacity: var(--glow); visibility: visible; }
+  .orb { position: absolute; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); border-radius: 50%; background: radial-gradient(closest-side, var(--o), transparent); }
+  /* Сферы плывут с разной скоростью вслед за прокруткой. Без прокрутки стоят, чтобы не пересчитывать размытие впустую */
+  @supports (animation-timeline: scroll()) {
+    .orb { animation: drift linear both; animation-timeline: scroll(root); }
+    @keyframes drift { to { transform: translate(var(--dx), var(--dy)); } }
+  }
+
+  /* ───── Liquid Glass ─────
+     liquid-glass — панели (шапка, вкладки, шторки, уведомления), -card — карточки, -pill — дорожки переключателей, -btn — кнопки и чипсы.
+     Фильтр записан без переменной: Safari до 18 не понимает var() в -webkit-backdrop-filter */
+  :where(.liquid-glass, .liquid-glass-card, .liquid-glass-pill, .liquid-glass-btn, .liquid-drop) { position: relative; isolation: isolate; }
+  .liquid-glass, .liquid-glass-card, .liquid-glass-pill, .liquid-glass-btn {
+    -webkit-backdrop-filter: blur(24px) saturate(200%) contrast(105%); backdrop-filter: blur(24px) saturate(200%) contrast(105%); }
+  .liquid-glass { background-color: var(--lens); box-shadow: 0 0 0 .5px var(--halo), var(--inner), var(--shadow); }
+  .liquid-glass-card { background-color: var(--lens); box-shadow: 0 0 0 .5px var(--halo), var(--inner), var(--shadow); will-change: transform; }
+  .liquid-glass-pill { background-color: var(--lens-pill); box-shadow: inset 0 1px 3px rgba(0,0,0,.1), inset 0 0 0 .5px var(--halo); }
+  .liquid-glass-btn { background-color: var(--lens-btn); background-image: var(--gloss); box-shadow: 0 0 0 .5px var(--halo), var(--inner), var(--lift); }
+  /* Капля внутри дорожки: положение и растяжение пишет useDroplet */
+  .liquid-drop { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background-color: var(--lens-drop); background-image: var(--gloss); box-shadow: 0 0 0 .5px var(--halo), var(--inner), var(--lift); will-change: transform; }
+  .dense { background-color: var(--lens-dense); }
+  /* Стекло внутри стекла повторно не размывается: под ним уже гладкий фон, а лишний фильтр стоит кадров */
+  :is(.liquid-glass, .liquid-glass-card) :is(.liquid-glass-card, .liquid-glass-pill, .liquid-glass-btn) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dark :is(.liquid-glass, .liquid-glass-card) { --lens-btn: rgba(255,255,255,.1); }
+  .dark :is(.liquid-glass, .liquid-glass-card) .liquid-glass-card { background-color: rgba(255,255,255,.06); }
+
+  /* Зеркальная кромка линзы: градиент виден только в рамке толщиной 1px */
+  .liquid-glass::before, .liquid-glass-card::before, .liquid-glass-btn::before, .liquid-drop::before, .wcard::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: var(--edge);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+  header.liquid-glass::before { inset: -2px -2px 0; }
+
+  /* Цвет стекла */
+  .glass-blue { background-color: #0071e3; background-image: linear-gradient(rgba(255,255,255,.26), rgba(255,255,255,0) 32%); --glow-c: rgba(0,113,227,.55); }
+  .glass-red { background-image: linear-gradient(rgba(220,38,38,.13), rgba(220,38,38,.13)); --glow-c: rgba(220,38,38,.3); }
+  .dark .glass-red { background-image: linear-gradient(rgba(239,68,68,.24), rgba(239,68,68,.24)); }
+  .glass-on { background-image: linear-gradient(rgba(0,113,227,.12), rgba(0,113,227,.12)); box-shadow: 0 0 0 1.5px var(--accent), var(--inner); }
+  .dark .glass-on { background-image: linear-gradient(rgba(0,113,227,.3), rgba(0,113,227,.3)); }
+  .tone-soon { box-shadow: 0 0 0 1.5px rgba(255,149,0,.8), var(--inner), var(--shadow); }
+  .tone-late { box-shadow: 0 0 0 1.5px rgba(239,68,68,.75), var(--inner), var(--shadow); }
+
+  /* Свечение под курсором: готовый слой, меняется только прозрачность */
+  .liquid-glass-btn::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s;
+    background: radial-gradient(80% 120% at 50% 0, rgba(255,255,255,.28), transparent); box-shadow: 0 0 20px var(--glow-c, rgba(120,170,255,.4)); }
+  @media (hover: hover) { .liquid-glass-btn:not(:disabled):hover::after { opacity: 1; } }
+
+  /* Поля ввода: плотная линза, чтобы текст не сливался с фоном. У input нет ::before, поэтому кромка — тенью */
+  .liquid-glass-field { border: 0; background-color: var(--lens-dense); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 3px rgba(0,0,0,.1), 0 1px 0 rgba(255,255,255,.2); }
+  .dark .liquid-glass-field { box-shadow: inset 0 0 0 1px rgba(235,235,245,.2), inset 0 1px 3px rgba(0,0,0,.4); }
 
   /* Крупные цифры с металлическим градиентом. Размер подстраивается под длину числа и ширину карточки */
   .metal { background: var(--metal); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .06em; }
@@ -85,10 +139,10 @@
   .press { transition: transform 320ms var(--bounce), background-color .2s, color .2s; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   .press:active { transition-duration: 110ms, .2s, .2s; transition-timing-function: ease-out; }
   .press-card:has(> .card-hit:active) { transform: scale(.96); transition-duration: 110ms; transition-timing-function: ease-out; }
-  .slide { transition: transform 420ms var(--soft); }
 
+  /* Без прозрачности: пока она меньше 1 у предка, backdrop-filter внутри не видит фон и в конце цвет скачет */
   .tab-in { animation: tab-in 420ms var(--soft) backwards; }
-  @keyframes tab-in { from { opacity: 0; transform: translateY(12px); } }
+  @keyframes tab-in { from { transform: translateY(12px); } }
   .title-in { animation: title-in 320ms var(--soft) backwards; }
   @keyframes title-in { from { opacity: 0; transform: translateY(8px); } }
   .toast-in { animation: toast-in 420ms var(--soft) backwards; }
@@ -105,15 +159,10 @@
   @media (min-width: 480px) { .stack > li { scroll-margin-top: calc(80px + env(safe-area-inset-top)); } }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-  /* Карта: в светлой теме белое матовое стекло с пастельным отливом, в тёмной — тёмный титан */
-  .pass { position: relative; isolation: isolate; overflow: hidden; color: var(--ink); border-radius: 26px; background: rgba(255,255,255,.85);
-    -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); transition: --g1 700ms ease, --g2 700ms ease;
-    box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 20px -6px rgba(0,0,0,.08), 0 32px 64px -20px rgba(0,0,0,.2); }
-  .dark .pass { background: linear-gradient(150deg, #2e2e31, #131315 55%, #0b0b0c); box-shadow: 0 2px 4px rgba(0,0,0,.5), 0 36px 70px -20px #000; }
-  .pass::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--tint);
-    background: radial-gradient(85% 100% at 100% 0, var(--g1), transparent), radial-gradient(80% 90% at 0 100%, var(--g2), transparent); }
-  .pass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(0,0,0,.05); }
-  .dark .pass::after { box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.1); }
+  /* Главная карта: то же стекло, подкрашенное цветами активного кошелька */
+  .pass { transition: --g1 700ms ease, --g2 700ms ease; background-image:
+    radial-gradient(85% 100% at 100% 0, color-mix(in srgb, var(--g1) var(--tint), transparent), transparent),
+    radial-gradient(80% 90% at 0 100%, color-mix(in srgb, var(--g2) var(--tint), transparent), transparent); }
 
   /* 3D-наклон: --x и --y (от -1 до 1) каждый кадр пишет useTilt */
   .stage { perspective: 1100px; touch-action: pan-y; }
@@ -121,22 +170,24 @@
   /* Приподнимание под курсором: сдвигается слой внутри кнопки, зона наведения остаётся на месте */
   .lift { transition: transform 320ms var(--bounce); }
   .float { transform: translate(calc(var(--x) * 7px), calc(var(--y) * 5px)); }
-  .glare { position: absolute; inset: -70%; z-index: -1; pointer-events: none; opacity: .75; transform: translate(calc(var(--x) * 32%), calc(var(--y) * 32%));
-    background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,.35) 30%, transparent 62%); }
-  .dark .glare { opacity: .24; }
+  /* Живой свет на карте кошелька: мягкое пятно идёт за курсором или наклоном, диагональный блик — ему навстречу.
+     Оба слоя под текстом и двигаются только через transform */
+  .glare, .sheen { position: absolute; z-index: -1; pointer-events: none; will-change: transform; }
+  .glare { inset: -70%; transform: translate(calc(var(--x) * 32%), calc(var(--y) * 32%)); background: radial-gradient(closest-side, rgba(255,255,255,.2), rgba(255,255,255,.07) 34%, transparent 64%); }
+  .sheen { inset: -40% -60%; transform: translateX(calc(var(--x) * -26% + var(--y) * 8%)); background: linear-gradient(112deg, transparent 50%, rgba(255,255,255,.05) 52%, rgba(255,255,255,.26) 57%, rgba(255,255,255,.08) 59%, transparent 59.3%, transparent 61%, rgba(255,255,255,.14) 61.3%, transparent 64%); }
 
   /* Стопка кошельков: нижняя карта перекрывает верхнюю, снаружи остаётся её шапка */
   .stack > li { position: relative; scroll-margin-top: calc(128px + env(safe-area-inset-top)); transition: margin-top 420ms var(--soft); }
-  .wcard { position: relative; isolation: isolate; overflow: hidden; color: #fff; border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 -6px 18px -8px rgba(0,0,0,.35), 0 14px 28px -16px rgba(0,0,0,.4); }
-  .wcard .glare, .dark .wcard .glare { opacity: .12; }
+  .wcard { position: relative; isolation: isolate; overflow: hidden; color: #fff; border-radius: 26px; text-shadow: 0 1px 2px rgba(0,0,0,.28);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.6), inset 0 -1px 1px rgba(0,0,0,.2), inset 0 -22px 30px -22px rgba(255,255,255,.35), inset 0 0 22px rgba(255,255,255,.1), 0 -6px 18px -8px rgba(0,0,0,.35), 0 14px 28px -16px rgba(0,0,0,.4); }
 
   /* Ползунок: зона нажатия 44px, дорожка 8px */
   .range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
   .range::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #0071e3 var(--p), var(--field) var(--p)); }
   .range::-moz-range-track { height: 8px; border-radius: 4px; background: var(--field); }
   .range::-moz-range-progress { height: 8px; border-radius: 4px; background: #0071e3; }
-  .range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.12), 0 3px 10px rgba(0,0,0,.28); transition: transform 320ms var(--bounce); }
-  .range::-moz-range-thumb { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.12), 0 3px 10px rgba(0,0,0,.28); }
+  .range::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 26px; margin-top: -9px; border-radius: 13px; background: linear-gradient(#fff, #f1f3f8); box-shadow: 0 0 0 .5px rgba(0,0,0,.12), inset 0 -1px 1px rgba(0,0,0,.08), 0 3px 10px rgba(0,0,0,.28); transition: transform 320ms var(--bounce); }
+  .range::-moz-range-thumb { width: 40px; height: 26px; border: 0; border-radius: 13px; background: linear-gradient(#fff, #f1f3f8); box-shadow: 0 0 0 .5px rgba(0,0,0,.12), 0 3px 10px rgba(0,0,0,.28); }
   .range:active::-webkit-slider-thumb { transform: scale(1.15); }
   .range:focus-visible { border-radius: 12px; }
 
@@ -147,7 +198,10 @@
   .bar { transform-origin: left; transition: transform 700ms var(--soft); }
 
   /* --lip уводит низ шторки за край экрана, чтобы при отскоке не было щели */
-  dialog.sheet { --lip: 24px; margin: auto auto calc(var(--lip) * -1); padding: 0; width: 100%; max-width: 480px; max-height: calc(92vh + var(--lip)); max-height: calc(92dvh + var(--lip)); overflow-y: auto; overscroll-behavior: contain; color: var(--ink); border-radius: 26px 26px 0 0; }
+  dialog.sheet { --lip: 24px; margin: auto auto calc(var(--lip) * -1); padding: 0; width: 100%; max-width: 480px; max-height: calc(92vh + var(--lip)); max-height: calc(92dvh + var(--lip)); position: fixed; overflow: hidden; border: 0; color: var(--ink); border-radius: 34px 34px 0 0; will-change: transform; }
+  dialog.sheet[open] { display: flex; flex-direction: column; }
+  /* Прокручивается внутренний блок: иначе кромка стекла уезжала бы вместе с содержимым */
+  .sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   dialog.sheet[open] { animation: sheet-in 460ms var(--soft); }
   dialog.sheet.closing { animation: sheet-out 220ms cubic-bezier(.4,0,1,1) forwards; }
   dialog.sheet::backdrop { background: rgba(0,0,0,.3); animation: fade-in .25s ease-out; }
@@ -157,9 +211,19 @@
   @keyframes sheet-out { to { transform: translateY(100%); } }
   @keyframes fade-in { from { opacity: 0; } }
   @media (min-width: 640px) {
-    dialog.sheet { --lip: 0px; margin: auto; border-radius: 26px; }
+    dialog.sheet { --lip: 0px; margin: auto; border-radius: 34px; }
     @keyframes sheet-in { from { opacity: 0; transform: translateY(28px) scale(.92); } }
     @keyframes sheet-out { to { opacity: 0; transform: translateY(16px) scale(.95); } }
+  }
+  /* Стекло без размытия нечитаемо: где фильтра нет или прозрачность отключена в системе, поверхности почти сплошные */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root { --lens: rgba(255,255,255,.92); --lens-dense: #fff; --lens-btn: rgba(255,255,255,.92); }
+    .dark { --lens: rgba(28,28,30,.94); --lens-dense: #1c1c1e; --lens-btn: rgba(44,44,46,.94); }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root { --lens: #fff; --lens-dense: #fff; --lens-btn: #fff; --halo: rgba(0,0,0,.45); }
+    .dark, .dark :is(.liquid-glass, .liquid-glass-card) { --lens: #1c1c1e; --lens-dense: #1c1c1e; --lens-btn: #2c2c2e; --halo: rgba(255,255,255,.45); }
+    .liquid-glass, .liquid-glass-card, .liquid-glass-pill, .liquid-glass-btn { -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
@@ -514,12 +578,13 @@ const COLORS = {
   blue:     { c: ['#0a84ff', '#22b8cf'] },
   indigo:   { c: ['#5e5ce6', '#bf5af2'] },
   green:    { c: ['#10b981', '#0e8fa3'] },
-  orange:   { c: ['#ffb300', '#ff5e3a'] },
+  orange:   { c: ['#ffb300', '#ff5e3a'], shade: .48 },
   red:      { c: ['#ff375f', '#ff7a50'] },
 };
 const glow = (color) => ({ '--g1': COLORS[color].c[0], '--g2': COLORS[color].c[1] });
-// Затемнение сверху, чтобы белый значок читался на любом цвете
-const swatch = (color) => ({ background: `linear-gradient(rgba(0,0,0,.28),rgba(0,0,0,.28)), linear-gradient(145deg,${COLORS[color].c.join(',')})` });
+// Затемнение сверху, чтобы белый текст читался на любом цвете вместе с бликом (не ниже 4,5:1)
+const shade = (color) => `rgba(0,0,0,${COLORS[color].shade || .38})`;
+const swatch = (color) => ({ background: `linear-gradient(${shade(color)},${shade(color)}), linear-gradient(145deg,${COLORS[color].c.join(',')})` });
 
 // Цвета популярных сервисов. Ключ ищется с начала любого слова в названии; более точные ключи стоят выше
 const BRANDS = [
@@ -899,8 +964,8 @@ function loadState() {
 /* ───────── Движение (CSS и Web Animations API) ───────── */
 
 const PRESS = 'press active:scale-[0.96]';
-const GLASS = 'bg-white/75 backdrop-blur-xl backdrop-saturate-[1.8] dark:bg-zinc-900/75 border-black/5 dark:border-white/10';
-const CARD = 'rounded-[22px] border border-black/5 bg-white/85 shadow-glass backdrop-blur-xl backdrop-saturate-[1.8] dark:border-white/10 dark:bg-zinc-900/75';
+const CARD = 'liquid-glass-card rounded-[26px]';
+const ROUND = PRESS + ' liquid-glass-btn grid h-11 w-11 shrink-0 place-items-center rounded-full'; // круглая кнопка с иконкой
 const SOFT = getComputedStyle(document.documentElement).getPropertyValue('--soft').trim();
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Без этого обработчика Safari на iOS не включает :active
@@ -927,6 +992,7 @@ function ghost(el, rect, to, zIndex) {
   g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: to }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).finished.then(remove, remove);
 }
 
+// data-flip ставится на саму стеклянную карточку, не на обёртку: прозрачность предка отключает размытие внутри.
 // Анимирует элементы с data-flip внутри контейнера: новые появляются, соседи плавно переезжают, удалённые исчезают.
 // Контейнеру нужен position: relative, промежуточным обёрткам — нет.
 function useFlip() {
@@ -1023,6 +1089,49 @@ function useTilt(open) {
   return [stage, card];
 }
 
+// Капля под выбранным пунктом: пружина перетягивает её на новое место, на скорости капля вытягивается и сплющивается,
+// под пальцем слегка раздаётся. Скорость сохраняется, поэтому новое нажатие подхватывает каплю на лету, без остановки.
+// Возвращает ref для элемента liquid-drop; его родитель — дорожка с пунктами одинаковой ширины
+function useDroplet(index) {
+  const drop = useRef(null), move = useRef(null);
+  useLayoutEffect(() => {
+    const el = drop.current, box = el.parentElement;
+    const x = { at: index, v: 0, to: index }, press = { at: 0, v: 0, to: 0 };
+    let raf = 0, last = 0;
+    // Отклик 0,36 с, затухание 0,74: заметный, но короткий отскок
+    const step = (s, dt) => { s.v += ((s.to - s.at) * 305 - s.v * 25.8) * dt; s.at += s.v * dt; };
+    const draw = () => {
+      const pull = Math.min(Math.abs(x.v) * .02, .2);
+      el.style.transform = `translateX(${(x.at * 100).toFixed(2)}%) scale(${(1 + press.at * .05 + pull).toFixed(4)}, ${(1 + press.at * .04 - pull * .7).toFixed(4)})`;
+    };
+    const frame = (now) => {
+      const dt = Math.min((now - last) / 1000, 1 / 30) / 2; last = now;
+      for (const s of [x, press, x, press]) step(s, dt);
+      const still = [x, press].every((s) => Math.abs(s.to - s.at) < .001 && Math.abs(s.v) < .01);
+      if (still) for (const s of [x, press]) { s.at = s.to; s.v = 0; }
+      draw();
+      raf = still ? 0 : requestAnimationFrame(frame);
+    };
+    const wake = () => {
+      if (reducedMotion()) { x.at = x.to; x.v = press.at = press.v = 0; return draw(); }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    };
+    const hold = (on) => () => { if (press.to !== on) { press.to = on; wake(); } };
+    const down = hold(1), up = hold(0);
+    move.current = (to) => { if (to !== x.to) { x.to = to; wake(); } };
+    box.addEventListener('pointerdown', down);
+    for (const e of ['pointerup', 'pointercancel']) addEventListener(e, up);
+    draw();
+    return () => {
+      cancelAnimationFrame(raf);
+      box.removeEventListener('pointerdown', down);
+      for (const e of ['pointerup', 'pointercancel']) removeEventListener(e, up);
+    };
+  }, []);
+  useLayoutEffect(() => move.current(index), [index]);
+  return drop;
+}
+
 // Проигрывает закрытие открытой шторки, затем вызывает done. swap — сразу откроется другая, затемнение остаётся
 let sheetSwap = false;
 function leaveSheet(done, swap) {
@@ -1049,11 +1158,11 @@ function Icon({ name, size = 20, className = '' }) {
 }
 
 const BTN = {
-  primary: 'bg-[#0071e3] text-white disabled:opacity-40', soft: 'bg-field text-ink',
-  danger: 'bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300',
+  primary: 'glass-blue text-white disabled:opacity-40', soft: 'text-ink',
+  danger: 'glass-red text-red-700 dark:text-red-300',
 };
 function Button({ kind = 'primary', icon, className = '', children, ...rest }) {
-  return html`<button type="button" ...${rest} className=${`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-4 py-1.5 text-center text-[15px] font-semibold leading-tight ${PRESS} ${BTN[kind]} ${className}`}>
+  return html`<button type="button" ...${rest} className=${`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-1.5 text-center text-[15px] font-semibold leading-tight liquid-glass-btn ${PRESS} ${BTN[kind]} ${className}`}>
     ${icon && html`<${Icon} name=${icon} size=${18} />`}${children}</button>`;
 }
 
@@ -1085,7 +1194,7 @@ function Num({ value, format = String, ms = 900, fit, chars = 0, className = '' 
 function Sheet({ title, onClose, dismissable, children }) {
   const ref = useRef(null);
   const height = useRef(0);
-  const [className] = useState(() => `sheet border ${GLASS} ${sheetSwap ? 'keep-dim' : ''}`);
+  const [className] = useState(() => `sheet liquid-glass dense ${sheetSwap ? 'keep-dim' : ''}`);
   useEffect(() => { if (!ref.current.open) ref.current.showModal(); }, []);
   // Высота шторки меняется плавно, когда внутри появляются ошибки или строки
   useLayoutEffect(() => {
@@ -1095,16 +1204,16 @@ function Sheet({ title, onClose, dismissable, children }) {
   });
   return html`<dialog ref=${ref} className=${className} aria-label=${title} onClose=${onClose} onCancel=${(e) => { e.preventDefault(); onClose(); }}
     onClick=${(e) => { if (dismissable && e.target === ref.current) onClose(); }}>
-    <div className="px-5 pt-4" style=${{ paddingBottom: 'calc(1.25rem + var(--lip) + env(safe-area-inset-bottom))' }}>
+    <div className="sheet-body px-5 pt-4" style=${{ paddingBottom: 'calc(1.25rem + var(--lip) + env(safe-area-inset-bottom))' }}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="min-w-0 truncate text-xl font-bold tracking-tight">${title}</h2>
-        <button type="button" onClick=${onClose} aria-label=${L.close} className=${PRESS + ' grid h-11 w-11 shrink-0 place-items-center rounded-full bg-field text-muted'}><${Icon} name="X" /></button>
+        <button type="button" onClick=${onClose} aria-label=${L.close} className=${ROUND + ' text-ink'}><${Icon} name="X" /></button>
       </div>
       ${children}
     </div></dialog>`;
 }
 
-const FIELD = 'block h-12 w-full min-w-0 rounded-xl border border-line bg-card px-3.5 text-ink';
+const FIELD = 'block h-12 w-full min-w-0 rounded-2xl liquid-glass-field px-3.5 text-ink';
 function Field({ label, error, hint, children }) {
   return html`<label className="block min-w-0"><span className="mb-1.5 block text-sm font-medium text-muted">${label}</span>
     ${children}
@@ -1113,19 +1222,18 @@ function Field({ label, error, hint, children }) {
 }
 
 function Segmented({ label, value, options, onChange }) {
-  const keys = Object.keys(options);
+  const keys = Object.keys(options), drop = useDroplet(keys.indexOf(value));
   return html`<div role="group" aria-label=${label}><span className="mb-1.5 block text-sm font-medium text-muted">${label}</span>
-    <div className="rounded-xl bg-field p-1"><div className="relative grid" style=${{ gridTemplateColumns: `repeat(${keys.length}, minmax(0, 1fr))` }}>
-      <span aria-hidden="true" className="slide absolute inset-y-0 left-0 rounded-lg bg-card shadow-sm dark:bg-[#48484a]"
-        style=${{ width: `${100 / keys.length}%`, transform: `translateX(${keys.indexOf(value) * 100}%)` }} />
+    <div className="liquid-glass-pill rounded-full p-1"><div className="relative grid" style=${{ gridTemplateColumns: `repeat(${keys.length}, minmax(0, 1fr))` }}>
+      <span ref=${drop} aria-hidden="true" className="liquid-drop" style=${{ width: `${100 / keys.length}%` }} />
       ${keys.map((k) => html`<button type="button" key=${k} aria-pressed=${value === k} onClick=${() => onChange(k)}
-        className=${`${PRESS} relative min-h-[44px] rounded-lg px-1 text-[15px] font-medium ${value === k ? 'text-ink' : 'text-muted'}`}>${options[k]}</button>`)}
+        className=${`${PRESS} relative min-h-[44px] rounded-full px-1 text-[15px] font-medium ${value === k ? 'text-ink' : 'text-muted'}`}>${options[k]}</button>`)}
     </div></div></div>`;
 }
 
 function Empty({ icon, title, text, children }) {
   return html`<div className=${`${CARD} px-6 py-12 text-center`}>
-    <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-field text-muted"><${Icon} name=${icon} size=${26} /></div>
+    <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-[20px] liquid-glass-btn text-muted"><${Icon} name=${icon} size=${26} /></div>
     <h2 className="text-lg font-semibold">${title}</h2>
     <p className="mx-auto mb-5 mt-1.5 max-w-xs text-[15px] text-muted">${text}</p>${children}</div>`;
 }
@@ -1138,7 +1246,7 @@ function Tile({ name, small }) {
 
 // Переключатель языка: виден код, в списке — код и название. Настоящий select прозрачно лежит поверх
 function LangSelect({ value, onChange }) {
-  return html`<label className="press relative grid h-11 min-w-[44px] place-items-center rounded-full bg-field px-3 text-[13px] font-semibold text-ink focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+  return html`<label className="press active:scale-[0.96] liquid-glass-btn grid h-11 min-w-[44px] place-items-center rounded-full px-3 text-[13px] font-semibold text-ink focus-within:outline focus-within:outline-2 focus-within:outline-accent">
     <span aria-hidden="true">${value.toUpperCase()}</span>
     <select aria-label=${L.language} value=${value} onChange=${(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0">
       ${Object.entries(LANGS).map(([k, l]) => html`<option key=${k} value=${k}>${k.toUpperCase()} · ${l.name}</option>`)}</select></label>`;
@@ -1171,15 +1279,15 @@ function WalletCard({ wallet, f, open, covered, onToggle }) {
   const [stage, card] = useTilt(open);
   const balance = fmtMoney(toCents(wallet.balance), wallet.currency), n = f.linked.length;
   return html`<button ref=${stage} type="button" onClick=${onToggle} aria-expanded=${open} aria-label=${L.walletAria(wallet.name, balance)}
-    className=${`${PRESS} group stage mx-auto block w-full max-w-[440px] rounded-[22px] text-left`}>
+    className=${`${PRESS} group stage mx-auto block w-full max-w-[440px] rounded-[26px] text-left`}>
     <div className="lift [@media(hover:hover)]:motion-safe:group-hover:-translate-y-1.5"><div ref=${card} className="tilt"><div className="wcard flex h-44 flex-col px-5 pb-4" style=${swatch(wallet.color)}>
-      <span className="glare" aria-hidden="true" />
+      <span className="glare" aria-hidden="true" /><span className="sheen" aria-hidden="true" />
       <div className="flex h-16 shrink-0 items-center gap-2.5"><${Icon} name=${WALLET_TYPES[wallet.type].icon} size=${24} />
         <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">${wallet.name}</span>
         ${covered && html`<span className="shrink-0 text-xl font-bold tracking-tight">${balance}</span>`}</div>
       <div className="float cq mt-auto">
         <div className="whitespace-nowrap font-bold leading-[1.1] tracking-tight" style=${{ fontSize: `min(40px, ${(150 / Math.max(balance.length, 1)).toFixed(2)}cqw)` }}>${balance}</div>
-        <div className="mt-1 text-[13px] text-white/90">${L.subsCount(n)}</div></div>
+        <div className="mt-1 text-[13px] text-white">${L.subsCount(n)}</div></div>
     </div></div></div></button>`;
 }
 
@@ -1194,12 +1302,12 @@ function WhatIf({ wallet, f, subs, rates, today, onTopUp }) {
     <h2 className="text-lg font-semibold tracking-tight">${L.whatIf}</h2>
     <div className="cq mt-3"><${Num} value=${toCents(sum)} ms=${0} fit=${56} chars=${money(toCents(max)).length + 1} format=${(v, like) => '+' + fmtMoney(v, wallet.currency, like)} className="metal block whitespace-nowrap font-bold leading-[1.1] tracking-tight" /></div>
     <input type="range" className="range mt-2" min="0" max=${max} step=${step} value=${sum} aria-label=${L.topUpSum} aria-valuetext=${money(toCents(sum))}
-      style=${{ '--p': `calc(15px + ${sum / max} * (100% - 30px))` }} onChange=${(e) => setPicked(Number(e.target.value))} />
+      style=${{ '--p': `calc(20px + ${sum / max} * (100% - 40px))` }} onChange=${(e) => setPicked(Number(e.target.value))} />
     <div className="flex justify-between text-xs text-muted"><span>${money(0)}</span><span>${money(toCents(max))}</span></div>
     <div className=${'reveal grid-cols-1 ' + (sum ? 'open' : '')} inert=${sum ? undefined : ''}><div>
       <div className="pt-5"><div className="mb-1 text-sm text-muted">${L.coversWithTopUp}</div><${Runway} f=${g} today=${today} fit=${48} ms=${0} chars=${12} />
         <div className="mt-1 flex justify-between gap-3 text-sm"><span className="text-muted">${g.shortage ? L.charges(g.covered) : ''}</span>
-          <span className="min-h-[20px] font-medium text-green-700 dark:text-green-400">${gain > 0 ? '+' + L.days(gain) : ''}</span></div></div></div></div>
+          <span className="min-h-[20px] font-medium text-green-800 dark:text-green-400">${gain > 0 ? '+' + L.days(gain) : ''}</span></div></div></div></div>
     <${Button} icon="Plus" className="mt-4 w-full" disabled=${!sum} onClick=${() => { onTopUp(wallet.id, sum); setPicked(0); }}>${sum ? L.recordTopUpSum(money(toCents(sum))) : L.recordTopUp}<//>
   </section>`;
 }
@@ -1316,7 +1424,7 @@ function WalletDetail({ wallet, f, today, onClose, open, onTopUp }) {
   if (f.shortage && f.timeline.length > 12) shown.push(f.timeline[f.timeline.length - 1]);
   const money = (c) => fmtMoney(c, wallet.currency);
   return html`<${Sheet} title=${wallet.name} onClose=${onClose} dismissable>
-    <div className="pass p-5" style=${glow(wallet.color)}>
+    <div className="pass liquid-glass-card rounded-[26px] p-5" style=${glow(wallet.color)}>
       <div className="text-xs opacity-75">${L.balance}</div>
       <div className="cq"><${Num} value=${toCents(wallet.balance)} format=${(v, like) => fmtMoney(v, wallet.currency, like)} fit=${48} className="metal block whitespace-nowrap font-bold leading-[1.1] tracking-tight" /></div></div>
     <form onSubmit=${submit} className="mt-4 flex items-end gap-2">
@@ -1328,8 +1436,8 @@ function WalletDetail({ wallet, f, today, onClose, open, onTopUp }) {
     ${f.linked.length > 0 && f.topUp30 > 0 && html`<p className="mt-3 text-[15px]">${L.need30(html`<b key="sum" className="tabular-nums">${f.approx ? '≈\u00a0' : ''}${money(f.topUp30)}</b>`)}</p>`}
 
     <h3 className="mb-2 mt-6 text-lg font-semibold">${L.upcoming}</h3>
-    ${shown.length === 0 && html`<p className="rounded-2xl bg-card p-4 text-[15px] text-muted">${L.noLinked}</p>`}
-      <ul ref=${listRef} className="relative divide-y divide-line rounded-2xl bg-card px-4">${shown.map((c) => html`
+    ${shown.length === 0 && html`<p className="liquid-glass-card rounded-[22px] p-4 text-[15px] text-muted">${L.noLinked}</p>`}
+      <ul ref=${listRef} className="liquid-glass-card relative divide-y divide-line rounded-[22px] px-4">${shown.map((c) => html`
         <li key=${c.sub.id + c.date} data-flip=${c.sub.id + c.date} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><div className="truncate font-medium">${c.sub.name}</div>
           <div className="text-sm text-muted">${fmtDate(c.date, today)}</div></div>
           <div className="shrink-0 text-right"><div className="font-medium">−${money(c.cents)}</div>
@@ -1370,7 +1478,7 @@ function WalletForm({ wallet: initial, isLast, onClose, onSave, onDelete }) {
     <div role="group" aria-label=${L.cardColor}><span className="mb-1.5 block text-sm font-medium text-muted">${L.cardColor}</span>
       <div className="flex justify-between gap-1">${Object.entries(COLORS).map(([k, c]) => html`
         <button type="button" key=${k} aria-label=${L.colors[k]} aria-pressed=${v.color === k} onClick=${() => set({ color: k })}
-          className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full text-white'} style=${swatch(k)}>${v.color === k && html`<${Icon} name="Check" />`}</button>`)}</div></div>
+          className=${ROUND + ' text-white'} style=${swatch(k)}>${v.color === k && html`<${Icon} name="Check" />`}</button>`)}</div></div>
     <${Button} type="submit" className="w-full">${wallet ? L.save : L.addWallet}<//>
     ${wallet && html`<div>
       <${Button} kind="danger" icon="Trash2" className="w-full disabled:pointer-events-none disabled:opacity-40" disabled=${only} aria-describedby=${only ? 'last-wallet' : undefined} onClick=${() => onDelete(wallet.id)}>${L.deleteWallet}<//>
@@ -1383,12 +1491,12 @@ function WalletForm({ wallet: initial, isLast, onClose, onSave, onDelete }) {
 function SubRow({ sub, wallet, today, onEdit, onPaid, onSkip }) {
   const days = daysBetween(today, sub.nextDate);
   const soon = days <= SOON_DAYS, late = days < 0;
-  const tone = late ? 'ring-1 ring-red-500/70' : soon ? 'ring-1 ring-[#ff9500]/80' : '';
+  const tone = late ? 'tone-late' : soon ? 'tone-soon' : '';
   const badge = late ? 'text-red-800 dark:text-red-200' : soon ? 'text-amber-900 dark:text-amber-200' : 'text-muted';
   const cycle = sub.cycle === 'trial' ? (sub.trialThen === 'year' ? L.thenYearly : L.thenMonthly) : sub.cycle === 'year' ? L.perYearLabel : L.perMonthLabel;
   // Отсвет цвета бренда у левого края
   return html`<li data-flip=${sub.id} className=${`press press-card min-w-0 ${CARD} ${tone}`} style=${{ backgroundImage: `radial-gradient(70% 160% at 0 50%, ${brandColor(sub.name)}2e, transparent)` }}>
-    <button type="button" onClick=${onEdit} className="card-hit flex w-full items-center gap-3 rounded-[22px] p-4 text-left">
+    <button type="button" onClick=${onEdit} className="card-hit flex w-full items-center gap-3 rounded-[26px] p-4 text-left">
       <${Tile} name=${sub.name} />
       <span className="min-w-0 flex-1"><span className="block truncate font-semibold">${sub.name}</span>
         <span className=${'block text-sm ' + badge}>${sub.cycle === 'trial' ? L.trialUntil(fmtDate(sub.nextDate, today)) : fmtDate(sub.nextDate, today)}, ${relDay(sub.nextDate, today)}</span>
@@ -1415,7 +1523,7 @@ function CalendarCard({ subs, wallets, onRemind }) {
     <div role="group" aria-label=${L.calendarPick} className="my-4 flex flex-wrap justify-center gap-2">${subs.map((s) => {
       const on = s.remind !== false;
       return html`<button type="button" key=${s.id} aria-pressed=${on} onClick=${() => onRemind([s.id], !on)}
-        className=${`${PRESS} chip inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-sm font-medium ${on ? 'border-accent bg-[#0071e3]/10 text-ink dark:bg-[#0071e3]/25' : 'border-transparent bg-field text-muted'}`}>
+        className=${`${PRESS} chip inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-1.5 rounded-full liquid-glass-btn py-1 pl-1 pr-3 text-sm font-medium ${on ? 'glass-on text-ink' : 'text-muted'}`}>
         <span className="relative shrink-0"><${Tile} name=${s.name} small />
           <span aria-hidden="true" className="chip-check absolute -bottom-0.5 -right-0.5 h-[18px] w-[18px] place-items-center rounded-full bg-[#0071e3] text-white ring-2 ring-white dark:ring-zinc-900"><${Icon} name="Check" size=${12} /></span></span>
         <span className="min-w-0 truncate">${s.name}</span></button>`;
@@ -1495,7 +1603,7 @@ function SubForm({ sub: initial, walletId, wallets, today, onClose, onSave, onDe
   return html`<${Sheet} title=${sub ? L.subscription : L.newSub} onClose=${onClose}><form onSubmit=${submit} noValidate className="space-y-4">
     ${!sub && html`<div role="group" aria-label=${L.popular} className="-mx-5 flex gap-2 overflow-x-auto overscroll-x-contain px-5 py-1 [scrollbar-width:thin]">
       ${PRESETS.map(([name, price, cycle = 'month']) => html`<button type="button" key=${name} aria-pressed=${v.name === name} onClick=${() => pickPreset(name, price, cycle)}
-        className=${`${PRESS} inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full py-1.5 pl-1.5 pr-4 text-[15px] font-medium ${v.name === name ? 'bg-[#0071e3] text-white' : 'bg-field text-ink'}`}>
+        className=${`${PRESS} inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full liquid-glass-btn py-1.5 pl-1.5 pr-4 text-[15px] font-medium ${v.name === name ? 'glass-blue text-white' : 'text-ink'}`}>
         <${Tile} name=${name} small />${name}</button>`)}</div>`}
     <${Field} label=${L.name} error=${errors.name && L.errName}><span className="flex items-center gap-2.5"><${Tile} name=${v.name} /><input className=${FIELD} maxLength="60" autoComplete="off" placeholder="iCloud+" value=${v.name} onChange=${(e) => set({ name: e.target.value })} /></span><//>
     <${Field} label=${v.cycle === 'trial' ? L.amountAfterTrial : L.amount} error=${errors.amount && L.errPositive}><input className=${FIELD} inputMode="decimal" autoComplete="off" placeholder=${numText(2.99)} value=${v.amount} onChange=${(e) => set({ amount: e.target.value })} /><//>
@@ -1508,7 +1616,7 @@ function SubForm({ sub: initial, walletId, wallets, today, onClose, onSave, onDe
         const on = textToIso(dateText, format) === iso;
         // preventDefault: поле не теряет фокус, и ошибка под ним не сдвигает кнопку из-под пальца
         return html`<button type="button" key=${label} aria-pressed=${on} onMouseDown=${(e) => e.preventDefault()} onClick=${() => pickDate(isoToText(iso, format))}
-          className=${`${PRESS} min-h-[44px] rounded-xl px-1 text-[13px] font-semibold leading-tight ${on ? 'bg-[#0071e3] text-white' : 'bg-field text-ink'}`}>${label}</button>`;
+          className=${`${PRESS} min-h-[44px] rounded-full liquid-glass-btn px-1 text-[13px] font-semibold leading-tight tracking-tight ${on ? 'glass-blue text-white' : 'text-ink'}`}>${label}</button>`;
       })}</div></div>
     <${Field} label=${L.wallet} hint=${wallets.length ? null : L.walletLater}>
       <select className=${FIELD} value=${v.walletId} onChange=${(e) => set({ walletId: e.target.value })}>
@@ -1521,8 +1629,8 @@ function SubForm({ sub: initial, walletId, wallets, today, onClose, onSave, onDe
 
 /* ───────── Аналитика ───────── */
 
-function Stat({ label, value, format, note, warn }) {
-  return html`<div className=${CARD + ' min-w-0 p-4 sm:p-5'}><div className="text-sm text-muted">${label}</div>
+function Stat({ label, value, format, note, warn, flip }) {
+  return html`<div data-flip=${flip} className=${CARD + ' min-w-0 p-4 sm:p-5'}><div className="text-sm text-muted">${label}</div>
     <div className="cq mt-1"><${Num} value=${value} format=${format} fit=${40} className=${'block whitespace-nowrap font-bold leading-tight tracking-tight ' + (warn ? 'text-red-700 dark:text-red-400' : 'metal')} /></div>
     ${note && html`<div className="mt-1 text-sm text-muted">${note}</div>`}</div>`;
 }
@@ -1543,29 +1651,29 @@ function AnalyticsTab({ state, today, open }) {
   const money = approxMoney(a.approx, base);
   const active = activeWallet(state);
   return html`<div ref=${ref} className="relative space-y-6">
-    <section data-flip="total" className="pass p-6 sm:p-8" style=${glow(active ? active.color : 'graphite')}>
+    <section data-flip="total" className="pass liquid-glass-card rounded-[26px] p-6 sm:p-8" style=${glow(active ? active.color : 'graphite')}>
       <h2 className="text-[17px] font-semibold">${L.prepare30}</h2>
       <div className="cq mt-2"><${Num} value=${a.total30} format=${money} fit=${88} className="metal block whitespace-nowrap font-bold leading-[1.1] tracking-tighter" /></div>
       <p className="mt-3 text-[15px]">${a.upcoming.length === 0 ? L.noCharges : a.topUp30 > 0
         ? L.chargesShort(L.charges(a.upcoming.length), money(a.topUp30)) : L.chargesOk(L.charges(a.upcoming.length))}</p>
     </section>
-    <div data-flip="stats" className="grid grid-cols-2 gap-3 sm:gap-4">
-      <${Stat} label=${L.monthly} value=${a.month} format=${money} note=${L.monthlyNote} />
-      <${Stat} label=${L.yearly} value=${a.year} format=${money} note=${L.yearlyNote} />
+    <div className="grid grid-cols-2 gap-3 sm:gap-4">
+      <${Stat} flip="month" label=${L.monthly} value=${a.month} format=${money} note=${L.monthlyNote} />
+      <${Stat} flip="year" label=${L.yearly} value=${a.year} format=${money} note=${L.yearlyNote} />
     </div>
     ${a.trials > 0 && html`<p className="px-1 text-[15px] text-muted">${L.trialsNote(a.trials, money(a.trialMonth))}</p>`}
     <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
-      ${a.rows.length > 0 && html`<section data-flip="need"><h2 className="mb-2 px-1 text-lg font-semibold">${L.whereMoney}</h2>
-        <ul className=${CARD + ' divide-y divide-line px-4'}>${a.rows.map((r) => html`<li key=${r.id} className="flex items-center justify-between gap-3 py-3">
+      ${a.rows.length > 0 && html`<section><h2 data-flip="need-title" className="mb-2 px-1 text-lg font-semibold">${L.whereMoney}</h2>
+        <ul data-flip="need" className=${CARD + ' divide-y divide-line px-4'}>${a.rows.map((r) => html`<li key=${r.id} className="flex items-center justify-between gap-3 py-3">
           <div className="min-w-0"><div className="truncate font-medium">${r.name || L.noWallet}</div><div className="text-sm text-muted">${L.willCharge(fmtMoney(r.need, r.currency))}</div></div>
-          <div className=${'shrink-0 text-right text-[15px] font-semibold ' + (r.topUp > 0 ? 'text-red-700 dark:text-red-300' : 'text-green-700 dark:text-green-400')}>${r.topUp > 0 ? L.needSum(fmtMoney(r.topUp, r.currency)) : L.covered}</div></li>`)}</ul></section>`}
-      ${a.top.length > 0 && html`<section data-flip="top"><h2 className="mb-2 px-1 text-lg font-semibold">${L.spendBySub}</h2>
-        <ul className=${CARD + ' divide-y divide-line px-4'}>${a.top.map(({ sub, month }) => html`<li key=${sub.id} className="flex items-center gap-3 py-3"><${Tile} name=${sub.name} small />
+          <div className=${'shrink-0 text-right text-[15px] font-semibold ' + (r.topUp > 0 ? 'text-red-700 dark:text-red-300' : 'text-green-800 dark:text-green-400')}>${r.topUp > 0 ? L.needSum(fmtMoney(r.topUp, r.currency)) : L.covered}</div></li>`)}</ul></section>`}
+      ${a.top.length > 0 && html`<section><h2 data-flip="top-title" className="mb-2 px-1 text-lg font-semibold">${L.spendBySub}</h2>
+        <ul data-flip="top" className=${CARD + ' divide-y divide-line px-4'}>${a.top.map(({ sub, month }) => html`<li key=${sub.id} className="flex items-center gap-3 py-3"><${Tile} name=${sub.name} small />
           <div className="min-w-0 flex-1"><div className="flex justify-between gap-3"><span className="min-w-0 truncate font-medium">${sub.name}</span>
             <span className="shrink-0 text-[15px]">${sub.currency === base ? '' : '≈\u00a0'}${fmtMoney(month, base)}<span className="text-muted">${L.perMonth}</span></span></div>
             <${Bar} part=${a.top[0].month ? month / a.top[0].month : 0} color=${brandColor(sub.name)} /></div></li>`)}</ul></section>`}
     </div>
-    ${a.approx && html`<button type="button" onClick=${() => open({ type: 'settings' })} className=${PRESS + ' min-h-[44px] px-1 text-left text-sm text-accent'}>${L.rateLine(fmtNumber(rates.EUR), fmtNumber(rates.USD))}</button>`}
+    ${a.approx && html`<button type="button" onClick=${() => open({ type: 'settings' })} className=${PRESS + ' liquid-glass-btn min-h-[44px] rounded-[22px] px-4 py-2 text-left text-sm font-medium text-ink'}>${L.rateLine(fmtNumber(rates.EUR), fmtNumber(rates.USD))}</button>`}
   </div>`;
 }
 
@@ -1613,7 +1721,7 @@ function Settings({ state, onChange, onLang, onImport, onDemo, onClose }) {
       <p className="mt-2 text-sm text-muted">${L.ratesNote}</p></div>
     <div><span className="mb-1.5 block text-sm font-medium text-muted">${L.backup}</span>
       <div className="grid grid-cols-2 gap-3"><${Button} kind="soft" icon="Download" onClick=${exportFile}>${L.exportBtn}<//>
-        <label className="press active:scale-[0.96] inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-field px-4 text-[15px] font-semibold focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+        <label className="press active:scale-[0.96] inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full liquid-glass-btn px-4 text-[15px] font-semibold focus-within:outline focus-within:outline-2 focus-within:outline-accent">
           <${Icon} name="Upload" size=${18} />${L.importBtn}<input type="file" accept="application/json,.json" className="sr-only" onChange=${importFile} /></label></div>
       ${msg && html`<p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">${L.badFile}</p>`}
       <p className="mt-2 text-sm text-muted">${L.dataNote}</p></div>
@@ -1631,10 +1739,21 @@ function Settings({ state, onChange, onLang, onImport, onDemo, onClose }) {
 function Toast({ toast, onUndo }) {
   const ref = useRef(null);
   useLayoutEffect(() => { const el = ref.current; return () => ghost(el, el.getBoundingClientRect(), 'translateY(16px) scale(.95)', 20); }, []);
-  return html`<div ref=${ref} className="toast-in pointer-events-auto mb-3 flex items-center gap-3 rounded-2xl bg-[#2c2c2e] py-2 pl-4 pr-2 text-[15px] text-white shadow-lg dark:bg-[#3a3a3c]">
+  return html`<div ref=${ref} className="toast-in pointer-events-auto mb-3 flex items-center gap-3 rounded-[30px] liquid-glass dense py-2 pl-5 pr-2 text-[15px] font-medium text-ink">
     <span className="min-w-0 flex-1 break-words py-1.5">${toast.text()}</span>
-    ${toast.undo && html`<button type="button" onClick=${onUndo} className=${PRESS + ' min-h-[44px] shrink-0 px-2 font-semibold text-[#7dbbff]'}>${L.undo}</button>`}</div>`;
+    ${toast.undo && html`<button type="button" onClick=${onUndo} className=${PRESS + ' liquid-glass-btn min-h-[44px] shrink-0 rounded-full px-4 font-semibold text-accent'}>${L.undo}</button>`}</div>`;
 }
+
+// Цветные сферы за стеклом: d — размер, dx и dy — путь за полную прокрутку страницы
+const orb = (color, left, top, d, dx, dy) => ({ left, top, '--o': color, '--d': d, '--dx': dx, '--dy': dy });
+const ORBS = [
+  orb('rgba(94,92,230,.62)', '4%', '74%', 'max(74vmin, 400px)', '14vw', '-34vh'),
+  orb('rgba(34,184,207,.6)', '94%', '92%', 'max(66vmin, 360px)', '-18vw', '-46vh'),
+];
+const WALLET_ORBS = [
+  orb('var(--g1)', '86%', '16%', 'max(76vmin, 420px)', '-22vw', '30vh'),
+  orb('var(--g2)', '6%', '38%', 'max(70vmin, 380px)', '26vw', '18vh'),
+];
 
 const THEME_ICONS = { light: 'Sun', dark: 'Moon' };
 const TABS = [
@@ -1775,6 +1894,7 @@ function App() {
   };
   const skip = (id) => commit({ ...state, subs: subs.map((s) => s.id === id ? advance(s) : s) }, () => L.skipped, true);
 
+  const drop = useDroplet(TABS.findIndex((t) => t.id === tab));
   const active = activeWallet(state), shownTheme = dark ? 'dark' : 'light';
   const current = TABS.find((t) => t.id === tab);
   const wallet = sheet && wallets.find((w) => w.id === sheet.id);
@@ -1782,21 +1902,24 @@ function App() {
   const urgent = subs.filter((s) => s.nextDate <= addDays(today, SOON_DAYS)).length;
 
   return html`<div className="relative isolate" style=${{ overflowX: 'clip' }}>
-    <div className="scene" aria-hidden="true">${Object.keys(COLORS).map((k) => html`<i key=${k} className=${k === (active ? active.color : 'graphite') ? 'on' : ''} style=${glow(k)} />`)}</div>
-    <header className=${'sticky top-0 z-10 border-b ' + GLASS} style=${{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <div className="scene" aria-hidden="true">
+      <i className="on">${ORBS.map((style, i) => html`<b key=${i} className="orb" style=${style} />`)}</i>
+      ${Object.keys(COLORS).map((k) => html`<i key=${k} className=${k === (active ? active.color : 'graphite') ? 'on' : ''} style=${glow(k)}>
+        ${WALLET_ORBS.map((style, i) => html`<b key=${i} className="orb" style=${style} />`)}</i>`)}</div>
+    <header className="liquid-glass sticky top-0 z-10" style=${{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="mx-auto flex max-w-4xl flex-col-reverse gap-1 px-4 py-2.5 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-3">
       <h1 key=${tab} className="title-in min-w-0 truncate text-[28px] font-bold leading-tight tracking-tight">${L.tabs[tab]}</h1>
       <div className="flex shrink-0 justify-end gap-2">
         <${LangSelect} value=${settings.lang} onChange=${setLang} />
         <button type="button" aria-label=${dark ? L.toLight : L.toDark} title=${L.themeTitle(L.themes[shownTheme])} onClick=${() => setTheme(dark ? 'light' : 'dark')}
-          className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full bg-field text-ink'}><span key=${shownTheme} className="title-in"><${Icon} name=${THEME_ICONS[shownTheme]} /></span></button>
-        <button type="button" aria-label=${L.settings} onClick=${() => openSheet({ type: 'settings' })} className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full bg-field text-ink'}><${Icon} name="Settings" /></button>
+          className=${ROUND + ' text-ink'}><span key=${shownTheme} className="title-in"><${Icon} name=${THEME_ICONS[shownTheme]} /></span></button>
+        <button type="button" aria-label=${L.settings} onClick=${() => openSheet({ type: 'settings' })} className=${ROUND + ' text-ink'}><${Icon} name="Settings" /></button>
         ${current.add && html`<button type="button" aria-label=${current.add === 'wallet' ? L.addWallet : L.addSub} onClick=${() => openSheet({ type: current.add, walletId: active && active.id })}
-          className=${PRESS + ' grid h-11 w-11 place-items-center rounded-full bg-[#0071e3] text-white'}><${Icon} name="Plus" size=${22} /></button>`}
+          className=${ROUND + ' glass-blue text-white'}><${Icon} name="Plus" size=${22} /></button>`}
       </div></div>
     </header>
     <div className="mx-auto max-w-4xl px-4 pt-5" style=${{ paddingBottom: 'calc(9rem + env(safe-area-inset-bottom))' }}>
-    ${saveError && html`<p role="alert" className="mb-4 rounded-2xl bg-red-600/10 p-4 text-[15px] text-red-800 dark:text-red-200">${L.saveError}</p>`}
+    ${saveError && html`<p role="alert" className="mb-4 liquid-glass-card glass-red rounded-[22px] p-4 text-[15px] text-red-800 dark:text-red-200">${L.saveError}</p>`}
     <main><div key=${tab} ref=${pageRef} className=${switched ? 'tab-in' : ''}>
       ${tab === 'wallets' && html`<${WalletsTab} state=${state} forecasts=${forecasts} today=${today} open=${openSheet} onPick=${pickWallet} onTopUp=${topUp} onDelete=${deleteWallet} onDemo=${loadDemo} restack=${restack} />`}
       ${tab === 'subs' && html`<${SubsTab} state=${state} today=${today} open=${openSheet} onPaid=${markPaid} onSkip=${skip} onDemo=${loadDemo} onRemind=${setRemind} />`}
@@ -1805,11 +1928,11 @@ function App() {
 
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md px-4" style=${{ paddingBottom: 'calc(.75rem + env(safe-area-inset-bottom))' }}>
       <div role="status" aria-live="polite">${toast && html`<${Toast} key=${toast.id} toast=${toast} onUndo=${undo} />`}</div>
-      <nav aria-label=${L.sections} className=${'pointer-events-auto rounded-[24px] border p-1.5 shadow-lg ' + GLASS}><div className="relative grid grid-cols-3">
-        <span aria-hidden="true" className="slide absolute inset-y-0 left-0 w-1/3 rounded-[18px] bg-black/5 dark:bg-white/10" style=${{ transform: `translateX(${TABS.indexOf(current) * 100}%)` }} />
+      <nav aria-label=${L.sections} className="liquid-glass pointer-events-auto rounded-full p-1.5"><div className="relative grid grid-cols-3">
+        <span ref=${drop} aria-hidden="true" className="liquid-drop w-1/3" />
         ${TABS.map((t) => html`
         <button type="button" key=${t.id} aria-current=${tab === t.id ? 'page' : undefined} onClick=${() => switchTab(t.id)}
-          className=${`${PRESS} relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] text-xs font-medium ${tab === t.id ? 'text-accent' : 'text-muted'}`}>
+          className=${`${PRESS} relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-full text-xs font-semibold ${tab === t.id ? 'text-accent' : 'text-ink'}`}>
           <${Icon} name=${t.icon} size=${22} /><span className="max-w-full truncate px-0.5">${L.tabs[t.id]}</span>
           ${t.id === 'subs' && urgent > 0 && html`<span aria-label=${L.soonCount(urgent)} className="absolute left-1/2 top-1 ml-2 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white">${urgent}</span>`}
         </button>`)}</div></nav>
